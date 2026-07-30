@@ -1,0 +1,47 @@
+# Dependencies and generated builds
+node_modules/
+dist/
+.build/
+build-app/
+coverage/
+artifacts/
+.diagnostics/
+*.jsc
+
+# Local FlowReplay data: entries, browser profiles, and session state
+profiles/
+userData/
+userdata/
+mirror-config.json
+entries.json
+entries.jsonl
+entries.sqlite3
+entries.sqlite3-*
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal
+
+# Credentials and machine-local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Logs and operating-system files
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local design reference; do not publish with the repository
+DESIGN.md

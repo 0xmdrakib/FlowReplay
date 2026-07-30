@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Post Mirror Fixture Form</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 32px; max-width: 720px; }
+      fieldset { border: 1px solid #ddd; border-radius: 8px; padding: 18px; margin-bottom: 16px; }
+      label { display: block; margin: 12px 0; }
+      input, textarea, select, button { font: inherit; padding: 8px 10px; }
+      input[type="text"], input[type="number"], textarea, select { width: 100%; box-sizing: border-box; }
+      [hidden] { display: none; }
+    </style>
+  </head>
+  <body>
+    <h1>Post Mirror Fixture Form</h1>
+    <header><label>Search <input aria-label="Search" type="search" /></label></header>
+    <form id="fixtureForm">
+      <section id="step1">
+        <fieldset>
+          <legend>Step 1</legend>
+          <label>Full name <input name="full_name" type="text" required /></label>
+          <label>Age <input name="age" type="number" min="1" max="120" /></label>
+          <label><input name="agree" type="checkbox" value="yes" /> Agree to terms</label>
+          <button type="button" name="next" id="nextBtn">Next</button>
+        </fieldset>
+      </section>
+      <section id="step2" hidden>
+        <fieldset>
+          <legend>Step 2</legend>
+          <label>Plan
+            <select name="plan">
+              <option value="">Choose</option>
+              <option value="basic">Basic</option>
+              <option value="pro">Pro</option>
+            </select>
+          </label>
+          <label><input name="contact" type="radio" value="email" /> Email</label>
+          <label><input name="contact" type="radio" value="phone" /> Phone</label>
+          <label>Notes <textarea name="notes"></textarea></label>
+          <label>Office
+            <button type="button" role="combobox" aria-label="Office" aria-valuetext="">Choose office</button>
+          </label>
+          <div role="listbox" id="officeOptions" hidden>
+            <button type="button" role="option">Dhaka</button>
+            <button type="button" role="option">Chattogram</button>
+          </div>
+          <button type="button" name="back" id="backBtn">Back</button>
+          <button type="submit" name="submit">Submit</button>
+        </fieldset>
+      </section>
+    </form>
+    <pre id="result"></pre>
+    <script>
+      const form = document.getElementById('fixtureForm');
+      document.getElementById('nextBtn').addEventListener('click', () => {
+        document.getElementById('step1').hidden = true;
+        document.getElementById('step2').hidden = false;
+        history.pushState({}, '', '#step2');
+      });
+      document.getElementById('backBtn').addEventListener('click', () => {
+        document.getElementById('step2').hidden = true;
+        document.getElementById('step1').hidden = false;
+        history.pushState({}, '', '#step1');
+      });
+      const office = document.querySelector('[role="combobox"]');
+      const officeOptions = document.getElementById('officeOptions');
+      office.addEventListener('click', () => { officeOptions.hidden = false; });
+      officeOptions.addEventListener('click', (event) => {
+        const option = event.target.closest('[role="option"]');
+        if (!option) return;
+        office.setAttribute('aria-valuetext', option.textContent.trim());
+        office.textContent = option.textContent.trim();
+        officeOptions.hidden = true;
+      });
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const data = Object.fromEntries(new FormData(form).entries());
+        document.getElementById('result').textContent = JSON.stringify(data, null, 2);
+      });
+    </script>
+  </body>
+</html>

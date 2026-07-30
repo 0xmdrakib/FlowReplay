@@ -1,0 +1,76 @@
+<!doctype html>
+<title>Ordered action history</title>
+<form id="flow">
+  <section id="phase-one">
+    <label>Name <input name="person"></label>
+    <label>Year
+      <select name="year">
+        <option value="">Choose</option>
+        <option value="2026">2026</option>
+      </select>
+    </label>
+    <label><input name="agree" type="checkbox"> Agree</label>
+    <button id="next" type="button">Continue</button>
+  </section>
+  <section id="phase-two" hidden>
+    <div id="office" role="combobox" tabindex="0" aria-label="Office" aria-expanded="false" aria-valuetext="">Choose office</div>
+    <div id="office-options" role="listbox" hidden>
+      <div role="option" data-value="Dhaka">Dhaka</div>
+      <div role="option" data-value="Chattogram">Chattogram</div>
+    </div>
+    <label>Notes <textarea name="notes"></textarea></label>
+    <button type="submit">Submit</button>
+  </section>
+</form>
+<main id="complete" hidden>Complete</main>
+<script>
+  window.actionLog = [];
+  const log = (value) => window.actionLog.push(value);
+  const form = document.getElementById('flow');
+  const one = document.getElementById('phase-one');
+  const two = document.getElementById('phase-two');
+  const person = form.elements.person;
+  const year = form.elements.year;
+  const agree = form.elements.agree;
+  const next = document.getElementById('next');
+  const office = document.getElementById('office');
+  const options = document.getElementById('office-options');
+  const notes = form.elements.notes;
+
+  person.addEventListener('input', () => log('name:' + person.value));
+  year.addEventListener('change', () => log('year:' + year.value));
+  agree.addEventListener('change', () => log('agree:' + agree.checked));
+  notes.addEventListener('input', () => log('notes:' + notes.value));
+
+  next.addEventListener('click', () => {
+    if (!person.value || !year.value || !agree.checked) return;
+    log('continue');
+    one.hidden = true;
+    two.hidden = false;
+    history.pushState({}, '', '/phase-two?session=' + Math.random().toString(16).slice(2));
+  });
+
+  office.addEventListener('click', () => {
+    const open = office.getAttribute('aria-expanded') !== 'true';
+    office.setAttribute('aria-expanded', String(open));
+    options.hidden = !open;
+  });
+
+  options.addEventListener('click', (event) => {
+    const option = event.target.closest('[role="option"]');
+    if (!option) return;
+    office.setAttribute('aria-valuetext', option.dataset.value);
+    office.textContent = option.dataset.value;
+    office.setAttribute('aria-expanded', 'false');
+    options.hidden = true;
+    log('office:' + option.dataset.value);
+  });
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    log('submit');
+    form.hidden = true;
+    document.getElementById('complete').hidden = false;
+    history.pushState({}, '', '/complete?receipt=' + Math.random().toString(16).slice(2));
+  });
+</script>

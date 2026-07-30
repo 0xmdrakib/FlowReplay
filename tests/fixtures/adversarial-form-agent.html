@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Adversarial Post Mirror Fixture</title>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 28px auto; max-width: 720px; padding: 0 20px; font-family: system-ui, sans-serif; color: #172033; }
+      main { display: grid; gap: 16px; }
+      label { display: grid; gap: 6px; }
+      input, select, textarea, button { min-height: 38px; padding: 8px 10px; font: inherit; }
+      button { width: fit-content; }
+      [hidden] { display: none !important; }
+      [role="listbox"] { display: grid; gap: 6px; border: 1px solid #aeb7c6; padding: 8px; }
+      iframe { width: 100%; min-height: 130px; border: 1px solid #aeb7c6; }
+      .disabled-clone { opacity: .6; }
+    </style>
+  </head>
+  <body>
+    <script>
+      (function () {
+        'use strict';
+
+        var route = location.pathname;
+        var params = new URLSearchParams(location.search);
+        var profile = params.get('profile') === 'target' ? 'target' : 'source';
+        var generation = 0;
+
+        window.__agentFixture = { route: route, profile: profile };
+
+        function remember(key, value) {
+          sessionStorage.setItem('agent:' + key, String(value == null ? '' : value));
+        }
+
+        function randomToken() {
+          return String(Date.now()) + '-' + String(++generation);
+        }
+
+        function renderFrame() {
+          var activeId = 'branch-' + profile + '-' + randomToken();
+          document.body.innerHTML = [
+            '<main>',
+            '  <div hidden aria-hidden="true"><input name="branch_code" aria-label="Branch code" /></div>',
+            '  <label for="' + activeId + '">Branch code</label>',
+            '  <input id="' + activeId + '" name="branch_code" aria-label="Branch code" autocomplete="off" />',
+            '</main>'
+          ].join('');
+          var active = document.getElementById(activeId);
+          active.addEventListener('input', function () {
+            remember('branch', active.value);
+            parent.postMessage({ kind: 'agent-branch-ready' }, location.origin);
+          });
+          return;
+        }
+
+        function renderStepOne() {
+          var sourceValue = profile === 'target' ? 'target-fy-2026' : 'source-fy-2026';
+          var selectId = 'fiscal-year-' + profile;
+          document.body.innerHTML = [
+            '<main>',
+            '  <h1>Step one</h1>',
+            '  <div hidden aria-hidden="true"><select name="fiscal_year"><option>Stale</option></select></div>',
+            '  <label for="' + selectId + '">Assessment year</label>',
+            '  <select id="' + selectId + '" name="fiscal_year" aria-label="Assessment year">',
+            '    <option value="">Choose year</option>',
+            '    <option value="' + sourceValue + '">2026</option>',
+            '  </select>',
+            '  <div id="dependent-agent"></div>',
+            '  <button type="button" id="continue-agent" disabled>Continue</button>',
+            '</main>'
+          ].join('');
+
+          var year = document.getElementById(selectId);
+          var dependent = document.getElementById('dependent-agent');
+          var continueButton = document.getElementById('continue-agent');
+
+          function mountDependent() {
+            var activeId = 'tax-' + profile + '-' + randomToken();
+            dependent.innerHTML = [
+              '<div hidden aria-hidden="true"><input name="tax_identifier" aria-label="Tax identifier" /></div>',
+              '<label for="' + activeId + '">Tax identifier</label>',
+              '<input id="' + activeId + '" name="tax_identifier" aria-label="Tax identifier" autocomplete="off" />'
+            ].join('');
+            var tax = document.getElementById(activeId);
+            tax.addEventListener('input', function () {
+              remember('tax', tax.value);
+              continueButton.disabled = !tax.value;
+            });
+          }
+
+          year.addEventListener('change', function () {
+            remember('year-label', year.selectedOptions[0] ? year.selectedOptions[0].textContent.trim() : '');
+            mountDependent();
+            history.replaceState({}, '', '/workflow-agent/step-one?profile=' + profile + '&year=selected&volatile=' + randomToken());
+          });
+          continueButton.addEventListener('click', function () {
+            location.assign('/workflow-agent/step-two?profile=' + profile + '&volatile=' + randomToken());
+          });
+        }
+
+        function renderStepTwo() {
+          var comboId = 'office-' + profile;
+          document.body.innerHTML = [
+            '<main>',
+            '  <h1>Step two</h1>',
+            '  <label for="' + comboId + '">Office</label>',
+            '  <button type="button" id="' + comboId + '" role="combobox" aria-label="Office" aria-haspopup="listbox" aria-expanded="false" aria-valuetext="">Choose office</button>',
+            '  <div id="office-options-agent" role="listbox" hidden>',
+            '    <button type="button" role="option">North office</button>',
+            '    <button type="button" role="option">South office</button>',
+            '  </div>',
+            '  <div id="frame-slot-agent"></div>',
+            '  <label><input type="checkbox" name="confirm_accuracy" value="yes" disabled /> Confirm accuracy</label>',
+            '  <button type="button" id="review-agent" disabled>Review</button>',
+            '</main>'
+          ].join('');
+
+          var combo = document.getElementById(comboId);
+          var options = document.getElementById('office-options-agent');
+          var frameSlot = document.getElementById('frame-slot-agent');
+          var confirm = document.querySelector('[name="confirm_accuracy"]');
+          var review = document.getElementById('review-agent');
+
+          combo.addEventListener('click', function () {
+            options.hidden = false;
+            combo.setAttribute('aria-expanded', 'true');
+          });
+          options.addEventListener('click', function (event) {
+            var option = event.target.closest('[role="option"]');
+            if (!option) return;
+            var selected = option.textContent.trim();
+            combo.textContent = selected;
+            combo.setAttribute('aria-valuetext', selected);
+            combo.setAttribute('aria-expanded', 'false');
+            options.hidden = true;
+            remember('office', selected);
+            frameSlot.innerHTML = '<iframe name="branch-frame-agent" title="Branch details" src="/frame-agent?profile=' + profile + '&volatile=' + randomToken() + '"></iframe>';
+            history.replaceState({}, '', '/workflow-agent/step-two?profile=' + profile + '&office=selected&volatile=' + randomToken());
+          });
+          window.addEventListener('message', function (event) {
+            if (event.origin !== location.origin || !event.data || event.data.kind !== 'agent-branch-ready') return;
+            confirm.disabled = false;
+          });
+          confirm.addEventListener('change', function () {
+            remember('confirmed', confirm.checked ? 'yes' : 'no');
+            review.disabled = !confirm.checked;
+          });
+          review.addEventListener('click', function () {
+            history.pushState({}, '', '/workflow-agent/review?profile=' + profile + '&volatile=' + randomToken());
+            renderReview();
+          });
+        }
+
+        function renderReview() {
+          var activeId = 'reference-' + profile + '-' + randomToken();
+          document.body.innerHTML = [
+            '<main>',
+            '  <h1>Review</h1>',
+            '  <label for="' + activeId + '">Reference code</label>',
+            '  <input id="' + activeId + '" name="reference_code" aria-label="Reference code" autocomplete="off" />',
+            '  <div hidden aria-hidden="true"><input name="reference_code" aria-label="Reference code" /></div>',
+            '  <p id="ready-agent">Ready for manual submission</p>',
+            '</main>'
+          ].join('');
+
+          function attachReactive(input) {
+            input.addEventListener('input', function () {
+              var value = input.value;
+              remember('reference', value);
+              var replacement = input.cloneNode(false);
+              replacement.id = 'reference-' + profile + '-' + randomToken();
+              replacement.value = value;
+              replacement.setAttribute('aria-label', 'Reference code');
+              input.replaceWith(replacement);
+              attachReactive(replacement);
+            });
+          }
+          attachReactive(document.getElementById(activeId));
+        }
+
+        function renderDuplicateCase() {
+          var activeId = 'duplicate-active-' + profile;
+          var active = '<input id="' + activeId + '" name="duplicate_value" aria-label="Account reference" autocomplete="off" />';
+          var stale = profile === 'target'
+            ? '<input class="disabled-clone" name="duplicate_value" aria-label="Legacy account reference" disabled />'
+            : '<input name="duplicate_value" aria-label="Legacy account reference" hidden />';
+          document.body.innerHTML = [
+            '<main>',
+            '  <h1>Duplicate controls</h1>',
+            profile === 'target' ? stale : active,
+            profile === 'target' ? active : stale,
+            '</main>'
+          ].join('');
+          document.getElementById(activeId).addEventListener('input', function (event) {
+            remember('duplicate-active', event.target.value);
+          });
+        }
+
+        function renderSubmitCase() {
+          var fieldId = 'submission-code-' + profile;
+          document.body.innerHTML = [
+            '<main>',
+            '  <h1>Final submit</h1>',
+            '  <form method="post" action="/formResponse-agent?profile=' + profile + '">',
+            '    <label for="' + fieldId + '">Submission code</label>',
+            '    <input id="' + fieldId + '" name="submission_code" aria-label="Submission code" autocomplete="off" />',
+            '    <button type="submit" id="final-submit-agent">Submit application</button>',
+            '  </form>',
+            '</main>'
+          ].join('');
+        }
+
+        function renderConfirmation() {
+          document.body.innerHTML = [
+            '<main>',
+            '  <h1>Confirmation</h1>',
+            '  <p id="confirmation-agent">Form response received</p>',
+            '</main>'
+          ].join('');
+        }
+
+        if (route === '/frame-agent') renderFrame();
+        else if (route === '/formResponse-agent') renderConfirmation();
+        else if (route === '/submit-agent') renderSubmitCase();
+        else if (route === '/duplicate-agent') renderDuplicateCase();
+        else if (route.indexOf('/step-two') !== -1) renderStepTwo();
+        else if (route.indexOf('/review') !== -1) renderReview();
+        else renderStepOne();
+      })();
+    </script>
+  </body>
+</html>

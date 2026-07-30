@@ -1,0 +1,63 @@
+{
+  "name": "flowreplay",
+  "productName": "FlowReplay",
+  "private": true,
+  "version": "1.2.4",
+  "description": "Record an ordered browser action history in one Chrome profile and replay it deterministically in another.",
+  "main": "src/main/main.js",
+  "author": "Md. Rakib",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node scripts/test-all.js",
+    "test:post-mirror-store": "node --test tests\\post-mirror-store.test.js",
+    "prebuild": "npx electron scripts/compile.js",
+    "pack": "npm run prebuild && electron-builder --dir",
+    "dist": "npm run prebuild && electron-builder"
+  },
+  "build": {
+    "appId": "com.rakib.flowreplay.local",
+    "productName": "FlowReplay",
+    "icon": "build/icon.ico",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "build-app/**/*",
+      "package.json",
+      "node_modules/playwright-core/**/*",
+      "node_modules/bytenode/**/*",
+      "build/icon.ico"
+    ],
+    "extraMetadata": {
+      "main": "build-app/main/main-loader.js"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "FlowReplay"
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true
+    }
+  },
+  "dependencies": {
+    "bytenode": "^1.6.0",
+    "playwright-core": "^1.60.0"
+  },
+  "devDependencies": {
+    "electron": "^42.4.0",
+    "electron-builder": "^26.15.3",
+    "javascript-obfuscator": "^4.1.1"
+  }
+}
