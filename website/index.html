@@ -41,7 +41,7 @@
     <link rel="icon" type="image/png" href="/web/assets/icon-192.png" />
     <link rel="apple-touch-icon" href="/web/assets/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
-    <link rel="stylesheet" href="/web/styles.css" />
+    <link rel="stylesheet" href="/web/styles.css?v=d598a324a221" />
     <title>FlowReplay - record once, replay with confidence</title>
   </head>
   <body>
@@ -130,22 +130,71 @@
             </div>
           </div>
 
-          <figure class="product-frame reveal" aria-label="FlowReplay application dashboard">
-            <a
-              class="product-preview-link"
-              href="/web/assets/app-dashboard.png"
-              target="_blank"
-              rel="noreferrer"
-              aria-label="Open the full-size FlowReplay dashboard preview"
-            >
-              <img
-                src="/web/assets/app-dashboard.png"
-                alt="FlowReplay dashboard showing separate Recorder and Entry Target controls"
-                width="1040"
-                height="716"
-                fetchpriority="high"
-              />
-            </a>
+          <figure
+            class="product-frame replay-preview reveal"
+            aria-label="Three recorded browser actions moving in exact order from Source Chrome to Target Chrome"
+          >
+            <div class="replay-window">
+              <div class="replay-titlebar">
+                <div class="replay-window-controls" aria-hidden="true"><span></span><span></span><span></span></div>
+                <div class="replay-window-title">
+                  <span class="replay-window-mark" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <rect x="3.5" y="4" width="7" height="11" rx="1.5"></rect>
+                      <rect x="13.5" y="9" width="7" height="11" rx="1.5"></rect>
+                      <path d="M10.5 7.5h3M11.5 6.5l-1 1 1 1M13.5 16.5h-3M12.5 15.5l1 1-1 1"></path>
+                    </svg>
+                  </span>
+                  FlowReplay
+                </div>
+                <span class="replay-local"><i></i>Local only</span>
+              </div>
+
+              <div class="replay-stage">
+                <div class="replay-stage-heading">
+                  <span>Ordered browser flow</span>
+                  <span><b>03</b> actions captured</span>
+                </div>
+
+                <div class="replay-flow">
+                  <div class="replay-profile replay-profile-source">
+                    <div class="replay-profile-top">
+                      <span class="replay-browser-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"></rect><path d="M3.5 9h17M7 6.75h.01M10 6.75h.01"></path></svg>
+                      </span>
+                      <span class="replay-profile-status"><i></i>Captured</span>
+                    </div>
+                    <span class="replay-profile-label">Recorder</span>
+                    <strong>Source Chrome</strong>
+                    <small>Persistent profile A</small>
+                  </div>
+
+                  <div class="replay-journey">
+                    <span class="replay-journey-label">Exact order</span>
+                    <ol aria-label="Recorded action sequence">
+                      <li><b>01</b><span>Open</span></li>
+                      <li><b>02</b><span>Fill</span></li>
+                      <li><b>03</b><span>Confirm</span></li>
+                    </ol>
+                    <span class="replay-verified"><i></i>Verified before replay</span>
+                  </div>
+
+                  <div class="replay-profile replay-profile-target">
+                    <div class="replay-profile-top">
+                      <span class="replay-browser-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"></rect><path d="M3.5 9h17M7 6.75h.01M10 6.75h.01"></path></svg>
+                      </span>
+                      <span class="replay-profile-status"><i></i>Ready</span>
+                    </div>
+                    <span class="replay-profile-label">Entry target</span>
+                    <strong>Target Chrome</strong>
+                    <small>Persistent profile B</small>
+                  </div>
+                </div>
+
+                <div class="replay-ready"><i></i><span><b>Replay ready</b> · all fields verified</span></div>
+              </div>
+            </div>
           </figure>
         </div>
       </section>
