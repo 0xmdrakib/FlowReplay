@@ -167,9 +167,8 @@ export function PortalClient({
     setNotice(null);
     try {
       const data = await request("/api/payments/currencies");
-      const nextCurrencies = data.currencies as CurrencyOption[];
-      setCurrencies(nextCurrencies);
-      setSelectedCurrency(nextCurrencies[0]?.code || "");
+      setCurrencies(data.currencies as CurrencyOption[]);
+      setSelectedCurrency("");
       setCheckoutState({ plan });
     } catch (error) {
       showError(error);
@@ -477,14 +476,15 @@ export function PortalClient({
       </section>
 
       {checkoutState ? (
-          <Modal className="checkout-dialog" heading="checkout-title" onDismiss={closeCheckout}>
-            <header className="checkout-dialog-header">
-              <div>
-                <span className="eyebrow">Secure crypto checkout</span>
-                <h2 id="checkout-title">{checkoutState.payment ? "Send payment" : "Choose a network"}</h2>
-              </div>
-              <button className="icon-button" onClick={closeCheckout} aria-label="Close checkout" title="Close checkout" autoFocus><X size={18} /></button>
-            </header>
+        <Modal className="checkout-dialog" heading="checkout-title" onDismiss={closeCheckout}>
+          <header className="checkout-dialog-header">
+            <div>
+              <span className="eyebrow">Secure crypto checkout</span>
+              <h2 id="checkout-title">{checkoutState.payment ? "Send payment" : "Choose a network"}</h2>
+            </div>
+            <button className="icon-button" onClick={closeCheckout} aria-label="Close checkout" title="Close checkout" autoFocus><X size={18} /></button>
+          </header>
+          <div className="checkout-scroll" key={checkoutState.payment ? "payment" : "networks"} role="region" aria-label={checkoutState.payment ? "Payment details" : "Payment networks"} tabIndex={0}>
             {notice?.error ? <p className="inline-alert error" role="alert">{notice.message}</p> : null}
             {!checkoutState.payment ? (
               <>
@@ -503,15 +503,20 @@ export function PortalClient({
                     </button>
                   ))}
                 </div>
-                <button className="button primary checkout-submit" onClick={createCheckout} disabled={!selectedCurrency || busy === "checkout-create"}>
-                  {busy === "checkout-create" ? <LoaderCircle className="spin" size={16} /> : <QrCode size={16} />}
-                  Show payment details
-                </button>
               </>
             ) : (
               <PaymentInstructions payment={checkoutState.payment} qr={qr} copied={copied} onCopy={copyPaymentValue} />
             )}
-          </Modal>
+          </div>
+          {!checkoutState.payment ? (
+            <div className="checkout-dialog-footer">
+              <button className="button primary checkout-submit" onClick={createCheckout} disabled={!selectedCurrency || busy === "checkout-create"}>
+                {busy === "checkout-create" ? <LoaderCircle className="spin" size={16} /> : <QrCode size={16} />}
+                Show payment details
+              </button>
+            </div>
+          ) : null}
+        </Modal>
       ) : null}
     </div>
   );

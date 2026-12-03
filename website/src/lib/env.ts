@@ -43,3 +43,4 @@ export const env = schema.parse({
 });
 
 export const checkoutConfigured = Boolean(env.NOWPAYMENTS_API_KEY && env.NOWPAYMENTS_IPN_SECRET);
+export const windowsReleaseUrl = `${env.NEXT_PUBLIC_GITHUB_REPO.replace(/\/+$/, "")}/releases/latest`;

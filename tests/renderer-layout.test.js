@@ -284,7 +284,8 @@ test('Touch navigation and dialogs fit long dashboard content at phone, tablet, 
     }, selector);
     const card = await page.locator(selector).boundingBox();
     const nav = await page.locator('.sidebar').boundingBox();
-    assert.equal(nav.y, 48, 'navigation should remain below the title bar while scrolling');
+    const titleBar = await page.locator('.topbar').boundingBox();
+    assert.equal(nav.y, titleBar.y + titleBar.height, 'navigation should remain below the title bar while scrolling');
     assert.ok(card.y >= nav.y + nav.height && card.y < 700, `the ${label} section should be visible below navigation`);
   }
 

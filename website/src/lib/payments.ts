@@ -134,31 +134,34 @@ function currencyCode(value: unknown) {
   return String(item.code || item.currency || item.ticker || "").toLowerCase();
 }
 
+const popularStablecoinNetworks = [
+  ["Base", "basechain"],
+  ["Ethereum (ERC-20)", "eth", "erc20", "ethereum"],
+  ["BNB Smart Chain (BEP-20)", "bsc", "bep20", "bnbsmartchain", "bnbchain"],
+  ["Tron (TRC-20)", "trx", "trc20", "tron"],
+  ["Solana", "sol"],
+  ["Arbitrum", "arb", "arbitrumone"],
+  ["Polygon", "matic", "polygonpos"],
+  ["Optimism", "op"],
+] as const;
+
+const popularNetworkRank = new Map<string, number>(popularStablecoinNetworks.map(([name], rank) => [name, rank]));
+const networkNames = new Map<string, string>([
+  ...popularStablecoinNetworks,
+  ["Avalanche C-Chain", "avaxc"],
+  ["Algorand", "algo"],
+  ["TON"],
+].flatMap(([name, ...aliases]) => [name.toLowerCase().replace(/[^a-z0-9]/g, ""), ...aliases]
+  .map((alias) => [alias, name] as const)));
+
 function currencyNetwork(value: unknown, code: string) {
   if (value && typeof value === "object") {
     const item = value as Record<string, unknown>;
     const explicit = String(item.network || item.network_name || item.chain || "").trim();
-    if (explicit) return explicit;
+    if (explicit) return networkNames.get(explicit.toLowerCase().replace(/[^a-z0-9]/g, "")) ?? explicit;
   }
-  const suffix = code.replace(/^usdt|^usdc/, "");
-  const known: Record<string, string> = {
-    erc20: "Ethereum (ERC-20)",
-    trc20: "Tron (TRC-20)",
-    bsc: "BNB Smart Chain (BEP-20)",
-    bep20: "BNB Smart Chain (BEP-20)",
-    matic: "Polygon",
-    polygon: "Polygon",
-    arb: "Arbitrum",
-    arbitrum: "Arbitrum",
-    op: "Optimism",
-    optimism: "Optimism",
-    sol: "Solana",
-    solana: "Solana",
-    avaxc: "Avalanche C-Chain",
-    algo: "Algorand",
-    ton: "TON",
-  };
-  return known[suffix] || (suffix ? suffix.toUpperCase() : "Native network");
+  const suffix = code.replace(/^usd[tc]/, "");
+  return networkNames.get(suffix) ?? (suffix ? suffix.toUpperCase() : "Native network");
 }
 
 export function stablecoinOptions(values: unknown[]) {
@@ -171,7 +174,10 @@ export function stablecoinOptions(values: unknown[]) {
     return [{ code, asset, network, label: `${asset} - ${network}` }];
   });
   return Array.from(new Map(options.map((option) => [option.code, option])).values()).sort(
-    (left, right) => left.asset.localeCompare(right.asset) || left.network.localeCompare(right.network),
+    (left, right) =>
+      (popularNetworkRank.get(left.network) ?? popularNetworkRank.size) -
+      (popularNetworkRank.get(right.network) ?? popularNetworkRank.size) ||
+      left.asset.localeCompare(right.asset) || left.network.localeCompare(right.network),
   );
 }
 

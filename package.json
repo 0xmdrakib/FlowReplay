@@ -2,7 +2,7 @@
   "name": "flowreplay",
   "productName": "FlowReplay",
   "private": true,
-  "version": "1.2.4",
+  "version": "1.2.5",
   "description": "Record an ordered browser action history in one Chrome profile and replay it deterministically in another.",
   "main": "src/main/main.js",
   "author": "Md. Rakib",

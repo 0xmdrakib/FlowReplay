@@ -1,10 +1,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import { MarketingHeader, WorkflowPreview, WorkflowDetails } from "@/components/marketing-interactions";
-import { checkoutConfigured } from "@/lib/env";
+import { siteCredit } from "@/components/site-footer";
+import { checkoutConfigured, env, windowsReleaseUrl } from "@/lib/env";
 import "./marketing.css";
 
-const repository = "https://github.com/0xmdrakib/FlowReplay";
+const repository = env.NEXT_PUBLIC_GITHUB_REPO;
 
 export default function Home() {
   return (
@@ -58,15 +59,18 @@ export default function Home() {
         <section className="m-container m-download" id="download" tabIndex={-1} aria-labelledby="download-title">
           <div className="m-download-heading">
             <h2 id="download-title">Choose how you run it.</h2>
-            <p>{checkoutConfigured ? "Get the official Windows edition or build FlowReplay yourself from the MIT-licensed source." : "Build and run FlowReplay from the MIT-licensed source."}</p>
+            <p>Get the official Windows edition or build FlowReplay yourself from the MIT-licensed source.</p>
           </div>
-          <div className={`m-editions${checkoutConfigured ? "" : " m-editions-source"}`}>
-            {checkoutConfigured ? <article className="m-edition m-edition-official">
+          <div className="m-editions">
+            <article className="m-edition m-edition-official">
               <h3>Official Windows edition</h3>
               <p>Ready-to-install Windows x64 build. Your license can be active on one computer at a time.</p>
-              <dl className="m-plans"><div><dt>Annual access</dt><dd>$20</dd></div><div><dt>Lifetime access</dt><dd>$30</dd></div></dl>
-              <a className="m-button m-primary" href="/dashboard">Choose a license</a>
-            </article> : null}
+              {checkoutConfigured ? <dl className="m-plans"><div><dt>Annual access</dt><dd>$20</dd></div><div><dt>Lifetime access</dt><dd>$30</dd></div></dl> : null}
+              <div className="m-edition-actions">
+                <a className="m-button m-primary" href={windowsReleaseUrl}>Download on GitHub</a>
+                {checkoutConfigured ? <a className="m-button m-secondary" href="/dashboard">Choose a license</a> : null}
+              </div>
+            </article>
             <article className="m-edition">
               <h3>Build from source</h3>
               <p>Build and run FlowReplay locally using Node.js and Electron. The source build runs without a hosted license.</p>
@@ -85,7 +89,7 @@ export default function Home() {
             <a href="#workflow">Workflow</a><Link href="/privacy">Privacy policy</Link><a href="/dashboard">Account</a>
             <a href={repository}>Source</a><a href="/LICENSE.txt">MIT License</a>
           </nav>
-          <p>© 2026 Md. Rakib • made with love and passion.</p>
+          <p>{siteCredit}</p>
         </div>
       </footer>
     </div>

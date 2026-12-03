@@ -56,10 +56,24 @@ describe("payment grant rules", () => {
       { code: "usdcmatic", network: "Polygon" },
       "usdcsol",
     ])).toEqual([
-      { code: "usdcmatic", asset: "USDC", network: "Polygon", label: "USDC - Polygon" },
-      { code: "usdcsol", asset: "USDC", network: "Solana", label: "USDC - Solana" },
       { code: "usdterc20", asset: "USDT", network: "Ethereum (ERC-20)", label: "USDT - Ethereum (ERC-20)" },
       { code: "usdttrc20", asset: "USDT", network: "Tron (TRC-20)", label: "USDT - Tron (TRC-20)" },
+      { code: "usdcsol", asset: "USDC", network: "Solana", label: "USDC - Solana" },
+      { code: "usdcmatic", asset: "USDC", network: "Polygon", label: "USDC - Polygon" },
+    ]);
+  });
+
+  it("puts Base, Ethereum, and BNB Smart Chain first across both stablecoins", () => {
+    const options = stablecoinOptions([
+      "usdcalgo", { code: "usdtbsc", network: "BSC" }, "usdtbase", { code: "usdceth", network: "eth" }, "usdcbase",
+    ]);
+
+    expect(options.map(({ code, network }) => [code, network])).toEqual([
+      ["usdcbase", "Base"],
+      ["usdtbase", "Base"],
+      ["usdceth", "Ethereum (ERC-20)"],
+      ["usdtbsc", "BNB Smart Chain (BEP-20)"],
+      ["usdcalgo", "Algorand"],
     ]);
   });
 });

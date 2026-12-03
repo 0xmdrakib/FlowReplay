@@ -2,9 +2,7 @@
 
 FlowReplay is a local-first Windows app that records an ordered browser workflow in one Chrome profile and replays it later in another with action-by-action verification.
 
-Website: [flowreplay.rakibhq.xyz](https://flowreplay.rakibhq.xyz/)
-
-Official edition: [FlowReplay account](https://flowreplay.rakibhq.xyz/dashboard)
+[Website](https://flowreplay.rakibhq.xyz/) · [Windows downloads](https://github.com/0xmdrakib/FlowReplay/releases/latest) · [FlowReplay account](https://flowreplay.rakibhq.xyz/dashboard)
 
 ---
 
@@ -27,7 +25,7 @@ Official edition: [FlowReplay account](https://flowreplay.rakibhq.xyz/dashboard)
 
 ## Official Windows edition
 
-Sign in to FlowReplay with Google to purchase annual or lifetime access through NOWPayments. Copy your license key from the customer dashboard and use it to activate the official Windows build. Each license can be active on one computer at a time. The dashboard can release the active computer before you move the license.
+Download the Windows setup executable or the ZIP containing the same installer from [GitHub Releases](https://github.com/0xmdrakib/FlowReplay/releases/latest). Sign in to FlowReplay with Google to purchase annual or lifetime access through NOWPayments. Copy your license key from the customer dashboard and use it to activate the official Windows build. Each license can be active on one computer at a time. The dashboard can release the active computer before you move the license.
 
 ## Build from source
 

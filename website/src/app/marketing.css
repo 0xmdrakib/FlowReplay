@@ -268,10 +268,10 @@
 .m-download { padding-bottom: clamp(60px, 7vw, 100px); }
 .m-download-heading { margin-bottom: 22px; }
 .m-editions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(16px, 2.2vw, 26px); }
-.m-editions-source { grid-template-columns: minmax(0, 1fr); }
 .m-edition { display: grid; min-width: 0; align-content: start; justify-items: start; padding: clamp(16px, 3vw, 35px); border: 1px solid var(--m-line); border-radius: 13px; background: #fffdfb; }
 .m-edition-official { background: #ffe9dc; border-color: #ebc6b4; }
-.m-edition .m-button { margin-top: 16px; }
+.m-edition > .m-button, .m-edition-actions { margin-top: 16px; }
+.m-edition-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .m-plans { width: 100%; margin: 14px 0 0; }
 .m-plans div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding-block: 7px; border-top: 1px solid #edcabb; font-size: .91rem; }
 .m-plans dd { margin: 0; font-weight: 800; }

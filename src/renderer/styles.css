@@ -26,7 +26,7 @@
   --action: #ff7842;
   --action-hover: #ff9a67;
   --radius: 13px;
-  --bar-height: 48px;
+  --bar-height: calc(max(48px, env(titlebar-area-height, 48px)) + 1px);
   --nav-height: 0px;
   --panel-gap: 44px;
   --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
@@ -72,7 +72,7 @@ h1, h2, h3, h4, p { margin: 0; }
   justify-content: space-between;
   gap: 12px;
   height: var(--bar-height);
-  padding-inline: 19px max(19px, calc(100vw - env(titlebar-area-width, 100vw) + 12px));
+  padding-inline: 16px max(16px, calc(100vw - env(titlebar-area-width, 100vw) + 12px));
   background: var(--chrome);
   border-bottom: 1px solid var(--line);
   user-select: none;
