@@ -3,7 +3,7 @@ import { desc, eq } from "drizzle-orm";
 import { AppShell } from "@/components/app-shell";
 import { PortalClient } from "@/components/portal-client";
 import { db, schema } from "@/db";
-import { env } from "@/lib/env";
+import { checkoutConfigured, env } from "@/lib/env";
 import { getPortalLicense } from "@/lib/license-service";
 import { requireUser } from "@/lib/session";
 import { hasAdminAccess } from "@/lib/admin-access";
@@ -52,6 +52,7 @@ export default async function DashboardPage() {
           createdAt: payment.createdAt.toISOString(),
         }))}
         downloadUrl={env.NEXT_PUBLIC_DOWNLOAD_URL}
+        checkoutEnabled={checkoutConfigured}
         sourceUrl={env.NEXT_PUBLIC_GITHUB_REPO}
       />
     </AppShell>

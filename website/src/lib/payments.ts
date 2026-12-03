@@ -3,7 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { env } from "@/lib/env";
+import { checkoutConfigured, env } from "@/lib/env";
 import { grantPlan, type GrantPlan } from "@/lib/license-service";
 import { ApiError } from "@/lib/utils";
 
@@ -117,7 +117,7 @@ function nowPaymentsUrl(path: string) {
 }
 
 function nowPaymentsHeaders() {
-  if (!env.NOWPAYMENTS_API_KEY || !env.NOWPAYMENTS_IPN_SECRET) {
+  if (!checkoutConfigured) {
     throw new ApiError(
       "PAYMENTS_NOT_CONFIGURED",
       "Checkout is not configured yet. Contact the administrator for an access code.",

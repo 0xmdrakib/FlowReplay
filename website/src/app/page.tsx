@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { MarketingHeader, WorkflowPreview, WorkflowDetails } from "@/components/marketing-interactions";
+import { checkoutConfigured } from "@/lib/env";
 import "./marketing.css";
 
 const repository = "https://github.com/0xmdrakib/FlowReplay";
@@ -9,7 +10,7 @@ export default function Home() {
   return (
     <div className="marketing">
       <a className="m-skip" href="#main">Skip to content</a>
-      <MarketingHeader />
+      <MarketingHeader showPricing={checkoutConfigured} />
       <main id="main" tabIndex={-1}>
         <section className="m-hero" aria-labelledby="landing-title">
           <div className="m-orbit" aria-hidden="true">
@@ -50,22 +51,22 @@ export default function Home() {
           <div className="m-feature-grid">
             <article><h3>Verified action by action</h3><p>FlowReplay checks the resulting page state before continuing. A mismatch stops the affected entry. Run all continues with the remaining queue.</p></article>
             <article><h3>Separate Chrome sessions</h3><p>Recorder and Replay Target use distinct Chrome profiles. Each profile keeps its own logins and browsing data.</p></article>
-            <article><h3>Recordings stay local</h3><p>Entries and replay results live on your device. The official edition uses a hosted account for purchases and one-device activation.</p></article>
+            <article><h3>Recordings stay local</h3><p>Entries and replay results live on your device. Hosted accounts handle license activation separately.</p></article>
           </div>
         </section>
 
         <section className="m-container m-download" id="download" tabIndex={-1} aria-labelledby="download-title">
           <div className="m-download-heading">
             <h2 id="download-title">Choose how you run it.</h2>
-            <p>Get the official Windows edition or build FlowReplay yourself from the MIT-licensed source.</p>
+            <p>{checkoutConfigured ? "Get the official Windows edition or build FlowReplay yourself from the MIT-licensed source." : "Build and run FlowReplay from the MIT-licensed source."}</p>
           </div>
-          <div className="m-editions">
-            <article className="m-edition m-edition-official">
+          <div className={`m-editions${checkoutConfigured ? "" : " m-editions-source"}`}>
+            {checkoutConfigured ? <article className="m-edition m-edition-official">
               <h3>Official Windows edition</h3>
               <p>Ready-to-install Windows x64 build. Your license can be active on one computer at a time.</p>
               <dl className="m-plans"><div><dt>Annual access</dt><dd>$20</dd></div><div><dt>Lifetime access</dt><dd>$30</dd></div></dl>
               <a className="m-button m-primary" href="/dashboard">Choose a license</a>
-            </article>
+            </article> : null}
             <article className="m-edition">
               <h3>Build from source</h3>
               <p>Build and run FlowReplay locally using Node.js and Electron. The source build runs without a hosted license.</p>
@@ -81,7 +82,7 @@ export default function Home() {
             <Image src="/brand-icon.png" alt="" width={31} height={31} /> FlowReplay
           </Link>
           <nav aria-label="Footer navigation">
-            <a href="#workflow">Workflow</a><a href="#privacy">Privacy</a><a href="/dashboard">Account</a>
+            <a href="#workflow">Workflow</a><Link href="/privacy">Privacy policy</Link><a href="/dashboard">Account</a>
             <a href={repository}>Source</a><a href="/LICENSE.txt">MIT License</a>
           </nav>
           <p>© 2026 Md. Rakib</p>

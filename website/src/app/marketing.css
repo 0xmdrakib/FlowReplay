@@ -268,6 +268,7 @@
 .m-download { padding-bottom: clamp(60px, 7vw, 100px); }
 .m-download-heading { margin-bottom: 22px; }
 .m-editions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+.m-editions-source { grid-template-columns: minmax(0, 1fr); }
 .m-edition { display: grid; min-width: 0; align-content: start; justify-items: start; padding: clamp(16px, 3vw, 35px); border: 1px solid var(--m-line); border-radius: 13px; background: #fffdfb; }
 .m-edition-official { background: #ffe9dc; border-color: #ebc6b4; }
 .m-edition .m-button { margin-top: 16px; }
@@ -282,6 +283,12 @@
 
 .m-not-found { display: grid; align-items: center; min-height: 100svh; padding-block: 48px; }
 .m-not-found .m-button { margin-top: 20px; }
+
+.m-policy { width: min(calc(100% - 2rem), 720px); padding-block: clamp(32px, 7vw, 92px); overflow-wrap: anywhere; }
+.m-policy > h1 { margin-block: 26px 20px; font: 800 clamp(2.65rem, 8vw, 4.8rem)/.98 var(--m-display); }
+.m-policy section { margin-top: 30px; }
+.m-policy section h2 { font-family: inherit; font-size: clamp(1.2rem, 3vw, 1.55rem); line-height: 1.2; }
+.m-policy p { margin-top: 8px; color: var(--m-subtle); }
 
 @media (max-width: 800px) {
   .m-header-inner { grid-template-columns: minmax(0, 1fr) auto; min-height: 64px; gap: 7px; }

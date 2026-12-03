@@ -4,8 +4,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState, type KeyboardEvent } from "react";
 
-export function MarketingHeader() {
+export function MarketingHeader({ showPricing }: { showPricing: boolean }) {
   const [open, setOpen] = useState(false);
+  const downloadLabel = showPricing ? "Pricing" : "Download";
 
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 801px)");
@@ -33,7 +34,7 @@ export function MarketingHeader() {
           <Image src="/brand-icon.png" alt="" width={34} height={34} priority /> FlowReplay
         </Link>
         <nav className="m-desktop-nav" aria-label="Primary navigation">
-          <a href="#product">Product</a><a href="#workflow">Workflow</a><a href="#privacy">Privacy</a><a href="#download">Pricing</a>
+          <a href="#product">Product</a><a href="#workflow">Workflow</a><a href="#privacy">Privacy</a><a href="#download">{downloadLabel}</a>
         </nav>
         <div className="m-header-actions">
           <a className="m-button m-small m-secondary" href="/dashboard">Account</a>
@@ -43,8 +44,8 @@ export function MarketingHeader() {
         </div>
       </div>
       <nav className="m-container m-mobile-nav" id="site-menu" aria-label="Mobile navigation" hidden={!open}>
-        {["Product", "Workflow", "Privacy", "Pricing"].map((label) => {
-          const id = label === "Pricing" ? "download" : label.toLowerCase();
+        {["Product", "Workflow", "Privacy", downloadLabel].map((label) => {
+          const id = label === downloadLabel ? "download" : label.toLowerCase();
           return <a key={id} href={`#${id}`} onClick={() => closeAndFocus(id)}>{label}</a>;
         })}
         <a href="/dashboard">Account</a>

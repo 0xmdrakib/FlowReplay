@@ -93,11 +93,13 @@ export function PortalClient({
   license,
   payments,
   downloadUrl,
+  checkoutEnabled,
   sourceUrl,
 }: {
   license: License;
   payments: Payment[];
   downloadUrl: string;
+  checkoutEnabled: boolean;
   sourceUrl: string;
 }) {
   const router = useRouter();
@@ -395,26 +397,30 @@ export function PortalClient({
           <div className="surface-heading">
             <div>
               <span className="eyebrow">Hosted access</span>
-              <h2>Choose a plan</h2>
+              <h2>{checkoutEnabled ? "Choose a plan" : "Redeem an access code"}</h2>
             </div>
             <Sparkles size={18} />
           </div>
-          <button className="plan-row" onClick={() => openCheckout("annual")} disabled={busy.startsWith("checkout") || busy.startsWith("currencies")}>
-            <span className="plan-mark annual"><RefreshCw size={18} /></span>
-            <span>
-              <strong>Annual</strong>
-              <small>365 days of access</small>
-            </span>
-            <b>$20</b>
-          </button>
-          <button className="plan-row featured" onClick={() => openCheckout("lifetime")} disabled={busy.startsWith("checkout") || busy.startsWith("currencies")}>
-            <span className="plan-mark lifetime"><Sparkles size={18} /></span>
-            <span>
-              <strong>Lifetime</strong>
-              <small>Permanent hosted access for this account</small>
-            </span>
-            <b>$30</b>
-          </button>
+          {checkoutEnabled ? (
+            <>
+              <button className="plan-row" onClick={() => openCheckout("annual")} disabled={busy.startsWith("checkout") || busy.startsWith("currencies")}>
+                <span className="plan-mark annual"><RefreshCw size={18} /></span>
+                <span>
+                  <strong>Annual</strong>
+                  <small>365 days of access</small>
+                </span>
+                <b>$20</b>
+              </button>
+              <button className="plan-row featured" onClick={() => openCheckout("lifetime")} disabled={busy.startsWith("checkout") || busy.startsWith("currencies")}>
+                <span className="plan-mark lifetime"><Sparkles size={18} /></span>
+                <span>
+                  <strong>Lifetime</strong>
+                  <small>Permanent hosted access for this account</small>
+                </span>
+                <b>$30</b>
+              </button>
+            </>
+          ) : null}
           <div className="redeem-box">
             <label htmlFor="redeemCode">Access code</label>
             <div>
@@ -451,7 +457,7 @@ export function PortalClient({
               <span>{payment.plan === "lifetime" ? "Lifetime" : "Annual"}</span>
               <span>${(payment.amountUsdCents / 100).toFixed(2)}</span>
               <span><i className={`status-chip ${payment.status === "finished" ? "success" : payment.status === "failed" || payment.status === "expired" ? "danger" : "pending"}`}>{payment.status.replaceAll("_", " ")}</i></span>
-              <span>{payment.payAddress && !TERMINAL_PAYMENT_STATUSES.includes(payment.status) ? <button className="link-button" onClick={() => resumeCheckout(payment)}>Resume</button> : "-"}</span>
+              <span>{checkoutEnabled && payment.payAddress && !TERMINAL_PAYMENT_STATUSES.includes(payment.status) ? <button className="link-button" onClick={() => resumeCheckout(payment)}>Resume</button> : "-"}</span>
             </div>
           )) : (
             <div className="table-empty">No hosted-service payments yet.</div>
