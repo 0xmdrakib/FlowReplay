@@ -956,6 +956,22 @@ select:focus-visible {
 }
 
 .checkout-summary > span { display: flex; flex-direction: column; gap: 3px; }
+
+.checkout-recovery {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.checkout-recovery p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
 .checkout-summary small { color: var(--muted); font-size: 11px; }
 .checkout-summary strong { font-size: 13px; font-weight: 600; }
 .checkout-summary .status-chip { margin-left: auto; }

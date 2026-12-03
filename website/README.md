@@ -13,6 +13,8 @@ The landing page, customer portal, admin console, and license API live in this N
 
 Annual access is USD 20 for 365 days and can be extended with another purchase. Lifetime access is USD 30. These are one-time checkouts. Use the admin console to reconcile a payment or review a refund against the customer’s license history.
 
+New crypto payments use the provider’s standard rate and quote deadline. The portal can refresh an expired quote on a waiting payment after verifying that no funds were detected. A failed or closed payment can be retried from Payment history with a new network selection.
+
 License verification uses short-lived sessions, a single device binding, and encrypted local storage on Windows. The official app rechecks online while running. Previously verified activations can continue during a network outage for up to seven days, bounded by the annual expiry.
 
 ## Verification commands

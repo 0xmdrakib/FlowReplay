@@ -21,6 +21,7 @@ const TERMINAL_STATUSES = new Set([
   "canceled",
 ]);
 const POLL_INTERVAL_MS = 5_000;
+const QUOTE_REFRESH_INTERVAL_MS = 20_000;
 const PAYMENT_LIFETIME_MS = 20 * 60 * 1000;
 const PAYMENT_STATUSES = new Set([...TERMINAL_STATUSES, "waiting", "confirming", "confirmed", "sending", "spending"]);
 
@@ -227,12 +228,16 @@ export async function getStablecoinOptions() {
   return options;
 }
 
+function quoteExpiry(payload: NowPaymentsPayment) {
+  const deadlines = [payload.expiration_estimate_date, payload.valid_until]
+    .map((value) => Date.parse(value || ""))
+    .filter(Number.isFinite);
+  return deadlines.length ? new Date(Math.min(...deadlines)) : null;
+}
+
 function paymentExpiry(payload: NowPaymentsPayment) {
-  const explicit = payload.expiration_estimate_date || payload.valid_until;
-  const parsed = explicit ? new Date(explicit) : null;
-  if (parsed && Number.isFinite(parsed.getTime())) return parsed;
   const created = Date.parse(payload.created_at || "");
-  return new Date((Number.isFinite(created) ? created : Date.now()) + PAYMENT_LIFETIME_MS);
+  return quoteExpiry(payload) ?? new Date((Number.isFinite(created) ? created : Date.now()) + PAYMENT_LIFETIME_MS);
 }
 
 function paymentIpnUrl() {
@@ -259,8 +264,7 @@ export async function createEmbeddedPayment(
       eq(schema.payments.userId, userId),
       eq(schema.payments.plan, plan),
       eq(schema.payments.payCurrency, selected.code),
-      sql`(${schema.payments.status} in ('waiting', 'confirming', 'confirmed', 'sending', 'spending')
-        and ${schema.payments.paymentExpiresAt} > now() or
+      sql`(${schema.payments.status} in ('waiting', 'confirming', 'confirmed', 'sending', 'spending') or
         ${schema.payments.status} = 'creating' and ${schema.payments.createdAt} > now() - interval '30 seconds')`,
     )).orderBy(desc(schema.payments.createdAt)).limit(1);
     if (pending?.payAddress) return paymentDto(pending);
@@ -294,7 +298,7 @@ export async function createEmbeddedPayment(
             ? "FlowReplay lifetime hosted access"
             : "FlowReplay annual hosted access",
         ipn_callback_url: paymentIpnUrl(),
-        is_fixed_rate: true,
+        is_fixed_rate: false,
         is_fee_paid_by_user: false,
       }),
       cache: "no-store",
@@ -356,7 +360,32 @@ export async function createEmbeddedPayment(
   }
 }
 
-export async function processPaymentUpdate(payload: Record<string, unknown>) {
+function quoteMetadata(value: unknown) {
+  const raw = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  const previousAmounts = Array.isArray(raw.flowReplayPreviousQuoteAmounts)
+    ? raw.flowReplayPreviousQuoteAmounts.filter((amount): amount is string => typeof amount === "string")
+    : [];
+  return {
+    flowReplayPreviousQuoteAmounts: previousAmounts,
+    flowReplayQuoteRefreshAt: typeof raw.flowReplayQuoteRefreshAt === "number" ? raw.flowReplayQuoteRefreshAt : 0,
+  };
+}
+
+function unfunded(payload: NowPaymentsPayment) {
+  const amount = payload.actually_paid;
+  return amount === 0 || (typeof amount === "string" && /^0+(?:\.0+)?$/.test(amount));
+}
+
+function refreshedQuote(payload: NowPaymentsPayment, payment: PaymentRow) {
+  const expiry = quoteExpiry(payload);
+  const amount = Number(payload.pay_amount);
+  if (payload.pay_address !== payment.payAddress || !payment.payAddress || !payment.paymentExpiresAt
+    || !expiry || expiry <= payment.paymentExpiresAt || !Number.isFinite(amount) || amount <= 0
+    || (typeof payload.pay_amount !== "number" && typeof payload.pay_amount !== "string")) return null;
+  return { payAmount: String(payload.pay_amount), paymentExpiresAt: expiry };
+}
+
+export async function processPaymentUpdate(payload: NowPaymentsPayment, fromProviderStatus = false) {
   const orderId = String(payload.order_id || "");
   const providerStatus = String(payload.payment_status || "").toLowerCase();
   if (!/^fr_[0-9a-f-]{36}$/.test(orderId) || !PAYMENT_STATUSES.has(providerStatus)) {
@@ -388,13 +417,25 @@ export async function processPaymentUpdate(payload: Record<string, unknown>) {
     if (TERMINAL_STATUSES.has(payment.status) && !TERMINAL_STATUSES.has(providerStatus)) {
       return { granted: false, duplicate: false };
     }
+    if (providerStatus === "waiting" && ["confirming", "confirmed", "sending", "spending"].includes(payment.status)) {
+      return { granted: false, duplicate: false };
+    }
     const now = new Date();
+    const metadata = quoteMetadata(payment.raw);
+    const revised = metadata.flowReplayQuoteRefreshAt ? refreshedQuote(payload, payment) : null;
+    const recoverQuote = fromProviderStatus && payment.status === "waiting" && providerStatus === "waiting"
+      && payment.paymentExpiresAt && payment.paymentExpiresAt <= now && unfunded(payload)
+      && revised && revised.paymentExpiresAt > now ? revised : null;
+    if (recoverQuote && payment.payAmount) {
+      metadata.flowReplayPreviousQuoteAmounts.push(payment.payAmount);
+    }
 
     await tx
       .update(schema.payments)
       .set({
         status: providerStatus,
-        raw: payload,
+        raw: { ...payload, ...metadata },
+        ...recoverQuote,
         updatedAt: now,
         finishedAt: providerStatus === "finished" ? payment.finishedAt ?? now : payment.finishedAt,
       })
@@ -403,7 +444,11 @@ export async function processPaymentUpdate(payload: Record<string, unknown>) {
     if (!shouldApplyPaymentGrant(providerStatus, payment.grantAppliedAt)) {
       return { granted: false, duplicate: Boolean(payment.grantAppliedAt) };
     }
-    if (!paymentReceivedAmountCovers(payload, payment.payAmount)) {
+    const priorQuoteAmount = metadata.flowReplayPreviousQuoteAmounts
+      .find((amount) => Number(amount) === Number(payload.pay_amount));
+    // A transfer sent during a refresh can settle against the earlier provider quote.
+    const expectedAmount = revised?.payAmount ?? priorQuoteAmount ?? payment.payAmount;
+    if (!paymentReceivedAmountCovers(payload, expectedAmount)) {
       throw new ApiError("PAYMENT_UNDERPAID", "The received crypto amount is below the order amount.", 400);
     }
 
@@ -490,7 +535,69 @@ export async function reconcilePayment(
     .update(schema.payments)
     .set({ lastPolledAt: new Date() })
     .where(eq(schema.payments.id, payment.id));
-  const result = await processPaymentUpdate(payload);
+  const result = await processPaymentUpdate(payload, true);
   payment = await findPayment(paymentId, options.userId);
   return { payment: paymentDto(payment), ...result };
+}
+
+export async function refreshPaymentQuote(userId: string, paymentId: string) {
+  let payment = await findPayment(paymentId, userId);
+  const now = new Date();
+  if (payment.status !== "waiting" || !payment.providerPaymentId) return paymentDto(payment);
+  if (!payment.paymentExpiresAt || payment.paymentExpiresAt > now) return paymentDto(payment);
+
+  const claimed = await db.update(schema.payments).set({
+    raw: sql`coalesce(${schema.payments.raw}, '{}'::jsonb) || ${JSON.stringify({ flowReplayQuoteRefreshAt: now.getTime() })}::jsonb`,
+  }).where(and(
+    eq(schema.payments.id, payment.id),
+    eq(schema.payments.status, "waiting"),
+    eq(schema.payments.paymentExpiresAt, payment.paymentExpiresAt),
+    sql`coalesce((${schema.payments.raw}->>'flowReplayQuoteRefreshAt')::bigint, 0) <= ${now.getTime() - QUOTE_REFRESH_INTERVAL_MS}`,
+  )).returning({ id: schema.payments.id });
+  if (!claimed.length) {
+    const current = await findPayment(paymentId, userId);
+    if (current.status !== "waiting" || (current.paymentExpiresAt && current.paymentExpiresAt > now)) return paymentDto(current);
+    throw new ApiError("QUOTE_REFRESH_COOLDOWN", "Wait a moment before refreshing the payment quote again.", 429);
+  }
+
+  const providerId = payment.providerPaymentId;
+  const latest = await readProviderPayment(providerId);
+  if (latest.order_id !== payment.orderId) {
+    throw new ApiError("PAYMENT_ORDER_MISMATCH", "The provider returned a different order.", 502);
+  }
+  await processPaymentUpdate(latest, true);
+  payment = await findPayment(paymentId, userId);
+  if (payment.status !== "waiting" || !payment.paymentExpiresAt || payment.paymentExpiresAt > new Date()) {
+    return paymentDto(payment);
+  }
+  if (!unfunded(latest) || !payment.payAddress || latest.pay_address !== payment.payAddress) {
+    throw new ApiError("PAYMENT_TRANSFER_PENDING", "A new quote is unavailable while the provider checks for a transfer.", 409);
+  }
+
+  const response = await fetch(nowPaymentsUrl(`/payment/${providerId}/update-merchant-estimate`), {
+    method: "POST",
+    headers: nowPaymentsHeaders(),
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(8_000),
+  });
+  const estimate = (await response.json().catch(() => ({}))) as NowPaymentsPayment & { id?: string | number };
+  const updatedQuote = refreshedQuote({ ...estimate, pay_address: latest.pay_address }, payment);
+  if (!response.ok || String(estimate.id) !== providerId || !updatedQuote || updatedQuote.paymentExpiresAt <= new Date()) {
+    throw new ApiError("QUOTE_UNAVAILABLE", "The provider could not refresh this quote. Check the payment status and try again.", 502);
+  }
+
+  const metadata = quoteMetadata(payment.raw);
+  if (payment.payAmount) metadata.flowReplayPreviousQuoteAmounts.push(payment.payAmount);
+  await db.update(schema.payments).set({
+    ...updatedQuote,
+    raw: sql`coalesce(${schema.payments.raw}, '{}'::jsonb) || ${JSON.stringify(metadata)}::jsonb`,
+    updatedAt: new Date(),
+  }).where(and(
+    eq(schema.payments.id, payment.id),
+    eq(schema.payments.status, "waiting"),
+    eq(schema.payments.paymentExpiresAt, payment.paymentExpiresAt),
+    sql`(${schema.payments.raw}->>'flowReplayQuoteRefreshAt')::bigint = ${now.getTime()}`,
+  ));
+  return paymentDto(await findPayment(paymentId, userId));
 }

@@ -65,28 +65,12 @@ type CurrencyOption = {
   label: string;
 };
 
-type EmbeddedPayment = {
-  id: string;
-  plan: string;
-  amountUsdCents: number;
-  status: string;
-  payCurrency: string | null;
-  payAmount: string | null;
-  payAddress: string | null;
-  payinExtraId: string | null;
-  network: string | null;
-  expiresAt: string | null;
-  createdAt: string;
-};
-
+const RETRYABLE_PAYMENT_STATUSES = ["failed", "expired", "cancelled", "canceled"];
 const TERMINAL_PAYMENT_STATUSES = [
   "finished",
   "partially_paid",
-  "failed",
   "refunded",
-  "expired",
-  "cancelled",
-  "canceled",
+  ...RETRYABLE_PAYMENT_STATUSES,
 ];
 
 export function PortalClient({
@@ -109,10 +93,16 @@ export function PortalClient({
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState<{ message: string; error?: boolean } | null>(null);
   const [currencies, setCurrencies] = useState<CurrencyOption[]>([]);
-  const [checkoutState, setCheckoutState] = useState<{ plan: "annual" | "lifetime"; payment?: EmbeddedPayment } | null>(null);
+  const [checkoutState, setCheckoutState] = useState<{ plan: "annual" | "lifetime"; payment?: Payment } | null>(null);
   const [selectedCurrency, setSelectedCurrency] = useState("");
   const [qr, setQr] = useState("");
   const [copied, setCopied] = useState("");
+  const paymentId = checkoutState?.payment?.id;
+  const paymentStatus = checkoutState?.payment?.status;
+  const paymentExpiresAt = checkoutState?.payment?.expiresAt;
+  const paymentAddress = checkoutState?.payment?.payAddress;
+  const refreshingQuote = busy === "checkout-refresh";
+  const checkoutBusy = busy === "checkout-create" || refreshingQuote || busy.startsWith("currencies-");
 
   function showError(error: unknown) {
     setNotice({ message: error instanceof Error ? error.message : "Something went wrong.", error: true });
@@ -169,6 +159,8 @@ export function PortalClient({
       const data = await request("/api/payments/currencies");
       setCurrencies(data.currencies as CurrencyOption[]);
       setSelectedCurrency("");
+      setQr("");
+      setCopied("");
       setCheckoutState({ plan });
     } catch (error) {
       showError(error);
@@ -178,7 +170,7 @@ export function PortalClient({
   }
 
   function resumeCheckout(payment: Payment) {
-    setCheckoutState({ plan: payment.plan as "annual" | "lifetime", payment });
+    setCheckoutState({ plan: payment.plan === "lifetime" ? "lifetime" : "annual", payment });
     setNotice(null);
   }
 
@@ -192,6 +184,23 @@ export function PortalClient({
         body: JSON.stringify({ plan: checkoutState.plan, payCurrency: selectedCurrency }),
       });
       setCheckoutState({ ...checkoutState, payment: data.payment });
+      router.refresh();
+    } catch (error) {
+      showError(error);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function refreshQuote() {
+    if (!paymentId || checkoutBusy) return;
+    setBusy("checkout-refresh");
+    setNotice(null);
+    setCopied("");
+    try {
+      const { payment } = await request(`/api/payments/${paymentId}/refresh-quote`, { method: "POST" });
+      setCheckoutState((current) => current?.payment?.id === paymentId ? { ...current, payment } : current);
+      router.refresh();
     } catch (error) {
       showError(error);
     } finally {
@@ -200,7 +209,7 @@ export function PortalClient({
   }
 
   function closeCheckout() {
-    if (busy === "checkout-create") return;
+    if (checkoutBusy) return;
     setCheckoutState(null);
     setCurrencies([]);
     setQr("");
@@ -218,35 +227,41 @@ export function PortalClient({
   }
 
   useEffect(() => {
-    const payment = checkoutState?.payment;
-    if (!payment?.payAddress) return;
+    if (!paymentAddress) return;
     let cancelled = false;
-    QRCode.toDataURL(payment.payAddress, { width: 220, margin: 1, color: { dark: "#17202a", light: "#ffffff" } })
+    QRCode.toDataURL(paymentAddress, { width: 220, margin: 1, color: { dark: "#17202a", light: "#ffffff" } })
       .then((code) => { if (!cancelled) setQr(code); })
       .catch(() => { if (!cancelled) setQr(""); });
     return () => { cancelled = true; };
-  }, [checkoutState?.payment]);
+  }, [paymentAddress]);
 
   useEffect(() => {
-    const payment = checkoutState?.payment;
-    if (!payment || TERMINAL_PAYMENT_STATUSES.includes(payment.status)) return;
+    if (!paymentId || !paymentStatus || TERMINAL_PAYMENT_STATUSES.includes(paymentStatus) || refreshingQuote) return;
+    const controller = new AbortController();
+    let timer: number;
     const poll = async () => {
       try {
-        const data = await request(`/api/payments/${payment.id}`);
+        const data = await request(`/api/payments/${paymentId}`, { signal: controller.signal });
+        if (controller.signal.aborted) return;
         if (data.payment) {
-          setCheckoutState((current) => current?.payment?.id === payment.id ? { ...current, payment: data.payment } : current);
+          setCheckoutState((current) => current?.payment?.id === paymentId ? { ...current, payment: data.payment } : current);
           if (data.payment.status === "finished") {
             setNotice({ message: "Payment confirmed. Your access is now active." });
+          }
+          if (TERMINAL_PAYMENT_STATUSES.includes(data.payment.status)) {
             router.refresh();
+            return;
           }
         }
       } catch (error) {
+        if (controller.signal.aborted) return;
         if (error instanceof Error && !error.message.includes("too soon")) showError(error);
       }
+      timer = window.setTimeout(poll, 6000);
     };
-    const timer = window.setInterval(poll, 6000);
-    return () => window.clearInterval(timer);
-  }, [checkoutState?.payment, router]);
+    timer = window.setTimeout(poll, paymentExpiresAt && Date.parse(paymentExpiresAt) <= Date.now() ? 0 : 6000);
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [paymentId, paymentStatus, paymentExpiresAt, refreshingQuote, router]);
 
   async function redeem() {
     setBusy("redeem");
@@ -455,8 +470,12 @@ export function PortalClient({
               <span>{shortDate(payment.createdAt)}</span>
               <span>{payment.plan === "lifetime" ? "Lifetime" : "Annual"}</span>
               <span>${(payment.amountUsdCents / 100).toFixed(2)}</span>
-              <span><i className={`status-chip ${payment.status === "finished" ? "success" : payment.status === "failed" || payment.status === "expired" ? "danger" : "pending"}`}>{payment.status.replaceAll("_", " ")}</i></span>
-              <span>{checkoutEnabled && payment.payAddress && !TERMINAL_PAYMENT_STATUSES.includes(payment.status) ? <button className="link-button" onClick={() => resumeCheckout(payment)}>Resume</button> : "-"}</span>
+              <span><i className={`status-chip ${payment.status === "finished" ? "success" : RETRYABLE_PAYMENT_STATUSES.includes(payment.status) ? "danger" : "pending"}`}>{payment.status.replaceAll("_", " ")}</i></span>
+              <span>{checkoutEnabled && RETRYABLE_PAYMENT_STATUSES.includes(payment.status)
+                ? <button className="link-button" onClick={() => resumeCheckout(payment)}>Try again</button>
+                : checkoutEnabled && payment.payAddress && !TERMINAL_PAYMENT_STATUSES.includes(payment.status)
+                  ? <button className="link-button" onClick={() => resumeCheckout(payment)}>Resume</button>
+                  : "-"}</span>
             </div>
           )) : (
             <div className="table-empty">No hosted-service payments yet.</div>
@@ -480,7 +499,9 @@ export function PortalClient({
           <header className="checkout-dialog-header">
             <div>
               <span className="eyebrow">Secure crypto checkout</span>
-              <h2 id="checkout-title">{checkoutState.payment ? "Send payment" : "Choose a network"}</h2>
+              <h2 id="checkout-title">{paymentStatus && TERMINAL_PAYMENT_STATUSES.includes(paymentStatus)
+                ? "Payment status"
+                : checkoutState.payment ? "Send payment" : "Choose a network"}</h2>
             </div>
             <button className="icon-button" onClick={closeCheckout} aria-label="Close checkout" title="Close checkout" autoFocus><X size={18} /></button>
           </header>
@@ -505,7 +526,15 @@ export function PortalClient({
                 </div>
               </>
             ) : (
-              <PaymentInstructions payment={checkoutState.payment} qr={qr} copied={copied} onCopy={copyPaymentValue} />
+              <PaymentInstructions
+                payment={checkoutState.payment}
+                qr={qr}
+                copied={copied}
+                busy={busy}
+                onCopy={copyPaymentValue}
+                onRefresh={refreshQuote}
+                onRetry={() => openCheckout(checkoutState.plan)}
+              />
             )}
           </div>
           {!checkoutState.payment ? (
@@ -526,24 +555,35 @@ function PaymentInstructions({
   payment,
   qr,
   copied,
+  busy,
   onCopy,
+  onRefresh,
+  onRetry,
 }: {
-  payment: EmbeddedPayment;
+  payment: Payment;
   qr: string;
   copied: string;
+  busy: string;
   onCopy: (value: string, label: string) => void;
+  onRefresh: () => void;
+  onRetry: () => void;
 }) {
-  const [expiredQuote, setExpiredQuote] = useState<string | null>(null);
-  const expiresAt = payment.expiresAt;
+  const [now, setNow] = useState(Date.now);
+  const waiting = payment.status === "waiting";
+  const expiresAt = waiting && payment.expiresAt ? Date.parse(payment.expiresAt) : null;
+  const secondsLeft = expiresAt === null ? null : Math.max(0, Math.ceil((expiresAt - now) / 1000));
+  const quoteExpired = secondsLeft === 0;
   useEffect(() => {
-    if (!expiresAt) return;
-    const delay = Math.max(0, Date.parse(expiresAt) - Date.now());
-    const timer = window.setTimeout(() => setExpiredQuote(expiresAt), delay);
-    return () => window.clearTimeout(timer);
-  }, [expiresAt]);
-  const expires = expiresAt !== null && expiredQuote === expiresAt;
-  const terminal = TERMINAL_PAYMENT_STATUSES.includes(payment.status) || expires;
-  const statusLabel = payment.status === "finished" ? "Payment confirmed" : expires ? "expired" : payment.status.replaceAll("_", " ");
+    if (expiresAt === null || quoteExpired) return;
+    const tick = () => setNow(Date.now());
+    const timer = window.setInterval(tick, 1000);
+    document.addEventListener("visibilitychange", tick);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
+  }, [expiresAt, quoteExpired]);
+  const terminal = TERMINAL_PAYMENT_STATUSES.includes(payment.status);
+  const retryable = RETRYABLE_PAYMENT_STATUSES.includes(payment.status);
+  const statusLabel = payment.status === "finished" ? "Payment confirmed"
+    : quoteExpired ? "Quote expired" : payment.status.replaceAll("_", " ");
   const asset = payment.payCurrency?.match(/^usd[tc]/i)?.[0].toUpperCase() || payment.payCurrency || "crypto";
   const amount = payment.payAmount?.replace(/(\.\d*?[1-9])0+$|\.0+$/, "$1");
   return (
@@ -551,9 +591,9 @@ function PaymentInstructions({
       <div className="checkout-summary">
         <span><small>Plan</small><strong>{payment.plan === "lifetime" ? "Lifetime" : "Annual"}</strong></span>
         <span><small>Network</small><strong>{payment.network || payment.payCurrency}</strong></span>
-        <i className={`status-chip ${payment.status === "finished" ? "success" : terminal ? "danger" : "pending"}`}>{statusLabel}</i>
+        <i className={`status-chip ${payment.status === "finished" ? "success" : terminal || quoteExpired ? "danger" : "pending"}`}>{statusLabel}</i>
       </div>
-      {!terminal ? <div className="checkout-payment-grid">
+      {waiting && !quoteExpired ? <div className="checkout-payment-grid">
         <div className="qr-panel">
           {qr ? <Image src={qr} alt="Payment QR code" width={188} height={188} unoptimized /> : <LoaderCircle className="spin" size={24} />}
           <small>{payment.payinExtraId ? "Scan the address and copy the memo separately" : "Scan the payment address"}</small>
@@ -565,13 +605,35 @@ function PaymentInstructions({
           <p className="checkout-warning">Send only {asset} on the {payment.network} network. Sending another asset or using another network may permanently lose funds.</p>
         </div>
       </div> : null}
-      <div className="checkout-status-line">
+      {quoteExpired || retryable ? (
+        <div className="checkout-recovery">
+          <p>{quoteExpired
+            ? "If you haven’t sent funds, refresh the quote to get the current amount for this address. If you already sent funds, keep this payment open to track it."
+            : "If you haven’t sent funds, you can start a new payment. If you already sent funds, contact support with the original payment details before paying again."}</p>
+          <button className="button primary" onClick={quoteExpired ? onRefresh : onRetry} disabled={!!busy}>
+            {busy ? <LoaderCircle className="spin" size={16} /> : <RefreshCw size={16} />}
+            {quoteExpired ? "Refresh quote" : "Choose a network"}
+          </button>
+        </div>
+      ) : null}
+      {!quoteExpired && !retryable ? <div className="checkout-status-line">
         <span className={`status-dot ${payment.status === "finished" ? "done" : terminal ? "bad" : "live"}`} />
-        <span>{payment.status === "finished" ? "Your license is being updated." : terminal ? `Payment ${statusLabel}.` : "Waiting for blockchain confirmation..."}</span>
-        {payment.expiresAt ? <time>Expires {shortDateTime(payment.expiresAt)}</time> : null}
-      </div>
+        <span>{payment.status === "finished" ? "Your license is being updated."
+          : terminal ? `Payment ${statusLabel}.` : "Waiting for blockchain confirmation..."}</span>
+        {payment.expiresAt && secondsLeft !== null ? (
+          <time dateTime={payment.expiresAt} title={shortDateTime(payment.expiresAt)}>
+            Quote expires in {quoteTimeRemaining(secondsLeft)}
+          </time>
+        ) : null}
+      </div> : null}
     </>
   );
+}
+
+function quoteTimeRemaining(seconds: number) {
+  const minutes = Math.floor(seconds / 60);
+  if (minutes >= 60) return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  return `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
 function PaymentField({ label, value, copied, onCopy }: { label: string; value: string; copied: boolean; onCopy: () => void }) {
