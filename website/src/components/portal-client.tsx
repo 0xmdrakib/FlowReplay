@@ -527,6 +527,7 @@ export function PortalClient({
               </>
             ) : (
               <PaymentInstructions
+                key={`${checkoutState.payment.id}:${checkoutState.payment.expiresAt ?? ""}`}
                 payment={checkoutState.payment}
                 qr={qr}
                 copied={copied}
