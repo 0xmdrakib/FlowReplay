@@ -1,0 +1,59 @@
+{
+  "name": "flowreplay-web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:studio": "drizzle-kit studio"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.1.0",
+    "better-auth": "1.7.29",
+    "clsx": "^2.1.1",
+    "date-fns": "^4.4.0",
+    "drizzle-orm": "0.45.4",
+    "jose": "^6.2.3",
+    "lucide-react": "^1.24.0",
+    "next": "16.4.6",
+    "qrcode": "^1.5.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "recharts": "^3.9.2",
+    "server-only": "^0.0.1",
+    "sharp": "0.35.6",
+    "tailwind-merge": "^3.6.0",
+    "ws": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@next/env": "16.4.6",
+    "@tailwindcss/postcss": "^4",
+    "@types/node": "^24.0.0",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@types/ws": "^8.18.1",
+    "@vitest/coverage-v8": "5.1.2",
+    "drizzle-kit": "^0.31.10",
+    "eslint": "^9",
+    "eslint-config-next": "16.4.6",
+    "tailwindcss": "^4",
+    "typescript": "^5",
+    "vitest": "5.1.2"
+  },
+  "overrides": {
+    "esbuild": "0.25.0",
+    "postcss": "8.5.34",
+    "sharp": "0.35.6",
+    "source-map-js": "1.3.0",
+    "baseline-browser-mapping": "2.11.41"
+  }
+}

@@ -4,7 +4,7 @@ FlowReplay is a local-first Windows app that records an ordered browser workflow
 
 Website: [flowreplay.rakibhq.xyz](https://flowreplay.rakibhq.xyz/)
 
-Download: [Latest GitHub Release](https://github.com/0xmdrakib/FlowReplay/releases/latest)
+Official edition: [FlowReplay account](https://flowreplay.rakibhq.xyz/dashboard)
 
 ---
 
@@ -18,19 +18,24 @@ Download: [Latest GitHub Release](https://github.com/0xmdrakib/FlowReplay/releas
 - DOM state verification with fail-closed mismatch handling
 - Local durable SQLite storage with an atomic JSON fallback
 - Failed-entry isolation so one failure does not damage the remaining queue
-- No account, remote licensing, cloud database, or device fingerprinting
+- Local recordings, browser profiles, editable values, and replay history
 
 ## Requirements
 
 - Windows 10 or Windows 11
 - Google Chrome
 
-## Download
+## Official Windows edition
 
-Open the [latest release](https://github.com/0xmdrakib/FlowReplay/releases/latest) and choose either:
+Sign in to FlowReplay with Google to purchase annual or lifetime access through NOWPayments. Copy your license key from the customer dashboard and use it to activate the official Windows build. Each license can be active on one computer at a time. The dashboard can release the active computer before you move the license.
 
-1. `FlowReplay Setup <version>.exe`
-2. `FlowReplay-Windows-<version>.zip`, containing only the same installer executable
+## Build from source
+
+Install Node.js 22.12 or newer and run `npm ci` followed by `npm start`. Run `npm run dist` to package a self-built Windows installer in `dist/`. Source builds run locally without an account or license.
+
+Maintainers can build the licensed edition with `npm run dist:official`. It writes the installer to `dist-official/` and uses the official FlowReplay license API. Set `FLOWREPLAY_LICENSE_API_URL` during packaging to target a different HTTPS deployment.
+
+See the [website setup guide](website/README.md) for Google sign-in, Neon, admin access, NOWPayments, and the Vercel deployment.
 
 ## Workflow
 

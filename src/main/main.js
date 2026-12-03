@@ -1,15 +1,22 @@
 'use strict';
 
-const { app, BrowserWindow, clipboard, ipcMain, screen, session } = require('electron');
+const { app, BrowserWindow, clipboard, ipcMain, screen, session, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { pathToFileURL } = require('node:url');
 const { ProfileStore } = require('./profiles');
 const { EntryStore } = require('./entry-store');
 const { MirrorEngine } = require('./mirror-engine');
 const { migrateLegacyUserData } = require('./data-migration');
+const { LicenseClient, STATE } = require('./license-client');
+const { readLicenseEndpoint } = require('./license-endpoint');
+const { licensePageForState } = require('./license-routing');
 
 const APP_ID = 'com.rakib.flowreplay.local';
 const APP_NAME = 'FlowReplay';
+const licenseApiUrl = readLicenseEndpoint();
+const license = licenseApiUrl ? new LicenseClient(licenseApiUrl) : null;
+const rendererDir = path.join(__dirname, '..', 'renderer');
 
 let win = null;
 let store = null;
@@ -18,6 +25,8 @@ let engine = null;
 let statusRevision = 0;
 let lastOperationDiagnostic = null;
 let focusStatusTimer = null;
+let activePage = 'index.html';
+let checkingLicense = false;
 
 const sessionBindings = {
   recorderProfileId: null,
@@ -50,10 +59,9 @@ app.on('second-instance', () => {
 function applyHardening() {
   if (!app.isPackaged) return; // don't slow down dev
 
-  // Strip debug/automation switches so attackers can't attach DevTools or CDP.
   const strip = [
-    '--remote-debugging-port', '--remote-debugging-pipe', '--inspect',
-    '--inspect-brk', '--enable-logging', '--enable-features=Inspect',
+    'remote-debugging-port', 'remote-debugging-pipe', 'inspect',
+    'inspect-brk', 'inspect-port', 'enable-logging',
   ];
   for (const s of strip) app.commandLine.removeSwitch(s);
 }
@@ -73,31 +81,43 @@ function findChrome() {
   return null; // fall back to Playwright's channel:'chrome'
 }
 
-function createWindow(initialPage = 'index.html') {
+function desktopPage() {
+  return license ? licensePageForState(license.getState()) : 'index.html';
+}
+
+function loadDesktopPage(page) {
+  activePage = page;
+  return win.loadFile(path.join(rendererDir, page));
+}
+
+function createWindow(initialPage = desktopPage()) {
   win = new BrowserWindow({
-    width: 1060,
-    height: 740,
-    minWidth: 920,
-    minHeight: 620,
+    width: 1120,
+    height: 800,
+    minWidth: 460,
+    minHeight: 420,
     title: APP_NAME,
-    backgroundColor: '#0e1116',
+    backgroundColor: '#faf4ee',
+    ...(process.platform === 'win32' && {
+      titleBarStyle: 'hidden',
+      titleBarOverlay: { height: 48, color: '#fff7ef', symbolColor: '#281d18' },
+    }),
     show: false,
     icon: path.join(__dirname, '..', '..', 'build', 'icon.ico'),
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload', 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      // sandbox: true is implied by contextIsolation in modern Electron.
+      sandbox: true,
+      devTools: !app.isPackaged,
     },
   });
   win.removeMenu();
-
-  // Block DevTools in production builds.
-  if (app.isPackaged) {
-    win.webContents.on('devtools-opened', () => win.webContents.closeDevTools());
-  }
-
-  win.loadFile(path.join(__dirname, '..', 'renderer', initialPage));
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (event) => event.preventDefault());
+  win.webContents.on('will-frame-navigate', (event) => event.preventDefault());
+  win.webContents.on('will-attach-webview', (event) => event.preventDefault());
+  loadDesktopPage(initialPage);
   win.once('ready-to-show', () => win.show());
 
   // Forward renderer console + crashes to the terminal (helps debugging).
@@ -108,7 +128,7 @@ function createWindow(initialPage = 'index.html') {
   win.webContents.on('render-process-gone', (_e, d) => console.log('[render-gone]', JSON.stringify(d)));
 
   // One-shot layout diagnostic: run `CM_DIAG=1 npm start`.
-  if (process.env.CM_DIAG) {
+  if (!app.isPackaged && process.env.CM_DIAG) {
     win.webContents.once('did-finish-load', async () => {
       const js = `(function(){
         var ids=['hero','heroTop','flow','leaderSel','followerSel','swapBtn','openRecorderBtn','startBtn','saveEntryBtn','openTargetBtn','closeTargetBtn','entryNextBtn','stopBtn','leaderAvatar','pendingCount'];
@@ -535,6 +555,8 @@ app.whenReady().then(async () => {
     onStatus: (s) => publishStatus(s),
     onLog: (l) => send('log', Object.assign({ t: Date.now() }, l)),
   });
+  session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
   // Set a strict CSP on the renderer session in production.
   if (app.isPackaged) {
     session.defaultSession.webRequest.onHeadersReceived((details, cb) => {
@@ -542,19 +564,30 @@ app.whenReady().then(async () => {
         responseHeaders: {
           ...details.responseHeaders,
           'Content-Security-Policy': [
-            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self'",
+            "default-src 'self'; style-src 'self'; img-src 'self' data:; script-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'",
           ],
         },
       });
     });
   }
 
-  createWindow('index.html');
+  if (license) {
+    await license.checkAtBoot();
+    license.on('blocked', () => {
+      license.stopHeartbeat();
+      if (win && !win.isDestroyed()) loadDesktopPage('blocked.html').catch(logDesktopPageError);
+      engine.stop().catch(() => {});
+    });
+  }
+  createWindow();
+  if (license?.getState() === STATE.ACTIVE) license.startHeartbeat();
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow('index.html');
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 });
+
+app.on('before-quit', () => license?.stopHeartbeat());
 
 app.on('window-all-closed', async () => {
   try {
@@ -565,11 +598,69 @@ app.on('window-all-closed', async () => {
 
 /* ---------------------------------- IPC ---------------------------------- */
 
-ipcMain.handle('profiles:list', () => store.list());
-ipcMain.handle('app:info', () => ({ name: APP_NAME, version: app.getVersion(), appId: APP_ID }));
-ipcMain.handle('profiles:create', (_e, name) => store.create(name));
-ipcMain.handle('profiles:rename', (_e, id, name) => store.rename(id, name));
-ipcMain.handle('profiles:delete', (_e, id) => {
+function handleDesktop(channel, handler, allowedPages = ['index.html']) {
+  ipcMain.handle(channel, (event, ...args) => {
+    if (!win || win.isDestroyed() || event.sender !== win.webContents ||
+        !event.senderFrame || event.senderFrame !== win.webContents.mainFrame ||
+        !allowedPages.includes(activePage)) {
+      throw new Error('This window cannot perform that action.');
+    }
+    const expected = pathToFileURL(path.join(rendererDir, activePage)).href;
+    if (event.senderFrame.url.split('#')[0] !== expected) {
+      throw new Error('This page cannot perform that action.');
+    }
+    if (!channel.startsWith('license:') && license && license.getState() !== STATE.ACTIVE) {
+      throw new Error('Activate FlowReplay to use the workspace.');
+    }
+    return handler(event, ...args);
+  });
+}
+
+function logDesktopPageError(error) {
+  console.error('[license] Could not open the workspace:', error.message);
+}
+
+async function checkDesktopLicense(action) {
+  if (!license || checkingLicense) throw new Error('License verification is unavailable or already in progress.');
+  checkingLicense = true;
+  try {
+    const result = await action();
+    const nextPage = desktopPage();
+    if (nextPage !== activePage) {
+      setImmediate(() => {
+        if (!win || win.isDestroyed() || desktopPage() !== nextPage) return;
+        loadDesktopPage(nextPage).catch(logDesktopPageError);
+      });
+    }
+    if (license.getState() === STATE.ACTIVE) license.startHeartbeat();
+    return result;
+  } finally {
+    checkingLicense = false;
+  }
+}
+
+handleDesktop('license:check', () => ({
+  state: license?.getState() || STATE.ACTIVE,
+  reason: license?.getReason() || null,
+}), ['activate.html', 'blocked.html', 'index.html']);
+handleDesktop('license:activate', (_event, key) => {
+  if (typeof key !== 'string' || !/^FRLY(?:-[A-Z2-9]{4}){4}$/.test(key)) {
+    return { ok: false, error: 'Enter the complete license key from your dashboard.' };
+  }
+  return checkDesktopLicense(() => license.activate(key));
+}, ['activate.html']);
+handleDesktop('license:retry', () => checkDesktopLicense(() => license.checkAtBoot()), ['blocked.html']);
+handleDesktop('license:reset', () => checkDesktopLicense(() => license.resetLocalActivation()), ['blocked.html']);
+handleDesktop('license:open-dashboard', () => {
+  if (!licenseApiUrl) return;
+  return shell.openExternal(new URL('/dashboard', licenseApiUrl).href);
+}, ['activate.html', 'blocked.html']);
+
+handleDesktop('profiles:list', () => store.list());
+handleDesktop('app:info', () => ({ name: APP_NAME, version: app.getVersion(), appId: APP_ID }));
+handleDesktop('profiles:create', (_e, name) => store.create(name));
+handleDesktop('profiles:rename', (_e, id, name) => store.rename(id, name));
+handleDesktop('profiles:delete', (_e, id) => {
   const status = engine.status();
   if ((status.recorderOpen && id === sessionBindings.recorderProfileId) ||
       (status.targetOpen && id === sessionBindings.targetProfileId)) {
@@ -578,8 +669,8 @@ ipcMain.handle('profiles:delete', (_e, id) => {
   return store.remove(id);
 });
 
-ipcMain.handle('roles:get', () => store.getRoles());
-ipcMain.handle('roles:set', (_e, leaderId, followerId) => {
+handleDesktop('roles:get', () => store.getRoles());
+handleDesktop('roles:set', (_e, leaderId, followerId) => {
   if (leaderId && followerId && leaderId === followerId) {
     throw new Error('Recorder and Entry profiles must be different.');
   }
@@ -595,16 +686,16 @@ ipcMain.handle('roles:set', (_e, leaderId, followerId) => {
   return roles;
 });
 
-ipcMain.handle('settings:get', () => store.getSettings());
-ipcMain.handle('settings:set', (_e, patch) => store.setSettings(patch));
-ipcMain.handle('clipboard:write', (_e, text) => {
+handleDesktop('settings:get', () => store.getSettings());
+handleDesktop('settings:set', (_e, patch) => store.setSettings(patch));
+handleDesktop('clipboard:write', (_e, text) => {
   clipboard.writeText(String(text || ''));
   return true;
 });
 
-ipcMain.handle('session:status', () => currentStatus());
-ipcMain.handle('diagnostics:get', (_e, operation) => collectDiagnostics(cleanDiagnosticText(operation || 'status', 60)));
-ipcMain.handle('diagnostics:last', () => lastOperationDiagnostic);
+handleDesktop('session:status', () => currentStatus());
+handleDesktop('diagnostics:get', (_e, operation) => collectDiagnostics(cleanDiagnosticText(operation || 'status', 60)));
+handleDesktop('diagnostics:last', () => lastOperationDiagnostic);
 
 function selectedProfiles() {
   const { leaderId, followerId } = store.getRoles();
@@ -671,8 +762,8 @@ async function openTargetFromSelection() {
   }
 }
 
-ipcMain.handle('recording:open', () => withOperationDiagnostics('recording:open', openRecorderFromSelection));
-ipcMain.handle('recording:start', () => withOperationDiagnostics('recording:start', async () => {
+handleDesktop('recording:open', () => withOperationDiagnostics('recording:open', openRecorderFromSelection));
+handleDesktop('recording:start', () => withOperationDiagnostics('recording:start', async () => {
   assertBoundProfile('recorder');
   const selected = await selectForegroundPage('recorder', true);
   if (!selected) throw new Error('Open the page where work should begin in the foreground Recorder tab before starting recording.');
@@ -680,7 +771,7 @@ ipcMain.handle('recording:start', () => withOperationDiagnostics('recording:star
   return currentStatus();
 }));
 
-ipcMain.handle('recording:save', () => withOperationDiagnostics('recording:save', async () => {
+handleDesktop('recording:save', () => withOperationDiagnostics('recording:save', async () => {
   assertBoundProfile('recorder');
   const status = currentStatus();
   if (status.recorderTab && status.recorderTab.activeTabChanged) {
@@ -688,26 +779,26 @@ ipcMain.handle('recording:save', () => withOperationDiagnostics('recording:save'
   }
   return engine.saveRecording();
 }));
-ipcMain.handle('recording:cancel', () => withOperationDiagnostics('recording:cancel', async () => {
+handleDesktop('recording:cancel', () => withOperationDiagnostics('recording:cancel', async () => {
   await engine.cancelRecording();
   return currentStatus();
 }));
-ipcMain.handle('recording:status', () => currentStatus());
+handleDesktop('recording:status', () => currentStatus());
 
-ipcMain.handle('target:open', () => withOperationDiagnostics('target:open', openTargetFromSelection));
-ipcMain.handle('target:close', () => withOperationDiagnostics('target:close', async () => {
+handleDesktop('target:open', () => withOperationDiagnostics('target:open', openTargetFromSelection));
+handleDesktop('target:close', () => withOperationDiagnostics('target:close', async () => {
   await engine.closeTarget();
   return currentStatus();
 }));
 
-ipcMain.handle('entries:list', () => listEntriesWithDiagnostics());
-ipcMain.handle('entries:get', (_e, id) => entryStore.getEntry(id));
-ipcMain.handle('entries:updateField', (_e, fieldId, value) => entryStore.updateField(fieldId, value));
-ipcMain.handle('entries:delete', (_e, id) => entryStore.deleteEntry(id));
-ipcMain.handle('entries:deleteByStatus', (_e, status) => entryStore.deleteEntriesByStatus(status));
-ipcMain.handle('entries:retry', (_e, id) => entryStore.retryEntry(id));
+handleDesktop('entries:list', () => listEntriesWithDiagnostics());
+handleDesktop('entries:get', (_e, id) => entryStore.getEntry(id));
+handleDesktop('entries:updateField', (_e, fieldId, value) => entryStore.updateField(fieldId, value));
+handleDesktop('entries:delete', (_e, id) => entryStore.deleteEntry(id));
+handleDesktop('entries:deleteByStatus', (_e, status) => entryStore.deleteEntriesByStatus(status));
+handleDesktop('entries:retry', (_e, id) => entryStore.retryEntry(id));
 
-ipcMain.handle('replay:next', async () => {
+handleDesktop('replay:next', async () => {
   return withOperationDiagnostics('replay:next', async () => {
     const { followerId, followerProfile } = selectedProfiles();
     if (!followerId || !followerProfile) throw new Error('Pick an Entry/Target profile.');
@@ -725,7 +816,7 @@ ipcMain.handle('replay:next', async () => {
   });
 });
 
-ipcMain.handle('replay:all', async () => {
+handleDesktop('replay:all', async () => {
   return withOperationDiagnostics('replay:all', async () => {
     const { followerId, followerProfile } = selectedProfiles();
     if (!followerId || !followerProfile) throw new Error('Pick an Entry/Target profile.');
@@ -743,16 +834,16 @@ ipcMain.handle('replay:all', async () => {
   });
 });
 
-ipcMain.handle('replay:stop', () => withOperationDiagnostics('replay:stop', async () => {
+handleDesktop('replay:stop', () => withOperationDiagnostics('replay:stop', async () => {
   await engine.stopReplay();
   return currentStatus();
 }));
-ipcMain.handle('replay:status', () => currentStatus());
+handleDesktop('replay:status', () => currentStatus());
 
 // Backward-compatible aliases for older renderer builds.
-ipcMain.handle('session:start', () => openRecorderFromSelection());
-ipcMain.handle('session:stop', async () => {
+handleDesktop('session:start', () => openRecorderFromSelection());
+handleDesktop('session:stop', async () => {
   await engine.stop();
   return currentStatus();
 });
-ipcMain.handle('mirror:set', () => currentStatus());
+handleDesktop('mirror:set', () => currentStatus());

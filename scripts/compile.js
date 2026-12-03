@@ -22,6 +22,8 @@ const path = require('path');
 const root = path.join(__dirname, '..');
 const OUT = path.join(root, 'build-app');
 const SRC = path.join(root, 'src');
+const OFFICIAL = process.argv.includes('--official');
+const { validateLicenseApiUrl } = require('../src/main/license-endpoint');
 
 let bytenode = null;
 let JavaScriptObfuscator = null;
@@ -77,6 +79,7 @@ function obfuscateSource(code, filePath) {
   try {
     return JavaScriptObfuscator.obfuscate(code, { ...OBFUSCATOR_OPTS, inputFileName: filePath }).getObfuscatedCode();
   } catch (e) {
+    if (OFFICIAL) throw e;
     console.warn(`compile: obfuscation failed for ${filePath}: ${e.message}`);
     return code;
   }
@@ -84,6 +87,10 @@ function obfuscateSource(code, filePath) {
 
 // ---------------------------------------------------------------------------
 (async () => {
+  if (OFFICIAL && (!OBFUSCATE || !BYTECODE)) throw new Error('Install all build dependencies before packaging the official edition.');
+  const licenseApiUrl = OFFICIAL ? validateLicenseApiUrl(
+    process.env.FLOWREPLAY_LICENSE_API_URL || 'https://flowreplay.rakibhq.xyz/api/v1/license'
+  ) : null;
   console.log('compile: cleaning build-app');
   rmrf(OUT);
   ensureDir(OUT);
@@ -92,6 +99,9 @@ function obfuscateSource(code, filePath) {
   const mainDir = path.join(SRC, 'main');
   const outMainDir = path.join(OUT, 'main');
   ensureDir(outMainDir);
+  if (licenseApiUrl) {
+    fs.writeFileSync(path.join(outMainDir, 'official-release.json'), JSON.stringify({ licenseApiUrl }));
+  }
 
   // We compile only specific core main/*.js to .jsc and write a thin .js shim.
   // The rest are copied as obfuscated or plain javascript depending on whether Playwright needs to serialize them.
@@ -156,7 +166,7 @@ function obfuscateSource(code, filePath) {
   const outRendererDir = path.join(OUT, 'renderer');
   copyDir(rendererSrc, outRendererDir);
 
-  const rendererFiles = ['renderer.js'];
+  const rendererFiles = ['renderer.js', 'activate.js', 'blocked.js', 'license-key.js'];
   for (const file of rendererFiles) {
     const filePath = path.join(outRendererDir, file);
     if (fs.existsSync(filePath)) {

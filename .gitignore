@@ -1,12 +1,16 @@
 # Dependencies and generated builds
 node_modules/
 dist/
+dist-official/
+.next/
+.vercel/
 .build/
 build-app/
 coverage/
 artifacts/
 .diagnostics/
 *.jsc
+*.tsbuildinfo
 
 # Local FlowReplay data: entries, browser profiles, and session state
 profiles/
@@ -17,6 +21,8 @@ entries.json
 entries.jsonl
 entries.sqlite3
 entries.sqlite3-*
+license.bin*
+device-id
 *.db
 *.db-shm
 *.db-wal

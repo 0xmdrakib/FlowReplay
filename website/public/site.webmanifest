@@ -1,0 +1,23 @@
+{
+  "name": "FlowReplay",
+  "short_name": "FlowReplay",
+  "description": "Record browser actions now and replay them later in exact order.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fff8f2",
+  "theme_color": "#fff8f2",
+  "icons": [
+    {
+      "src": "/web/assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/web/assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

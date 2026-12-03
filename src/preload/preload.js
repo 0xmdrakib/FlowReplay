@@ -12,6 +12,11 @@ function subscribe(channel, callback) {
 // Safe, minimal bridge between the renderer UI and the main process.
 contextBridge.exposeInMainWorld('api', {
   getAppInfo: () => ipcRenderer.invoke('app:info'),
+  checkLicense: () => ipcRenderer.invoke('license:check'),
+  activateLicense: (key) => ipcRenderer.invoke('license:activate', key),
+  retryLicense: () => ipcRenderer.invoke('license:retry'),
+  resetLicense: () => ipcRenderer.invoke('license:reset'),
+  openLicenseDashboard: () => ipcRenderer.invoke('license:open-dashboard'),
 
   // profiles
   listProfiles: () => ipcRenderer.invoke('profiles:list'),

@@ -6,7 +6,8 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright-core');
 
-const rendererUrl = pathToFileURL(path.resolve(__dirname, '..', 'src', 'renderer', 'index.html')).href;
+const rendererDir = process.env.FLOWREPLAY_TEST_RENDERER || path.resolve(__dirname, '..', 'src', 'renderer');
+const rendererUrl = pathToFileURL(path.join(rendererDir, 'index.html')).href;
 
 async function launchChromeOrSkip(t) {
   try {
@@ -39,7 +40,8 @@ test('FlowReplay dashboard exposes the requested controls and table order', asyn
   const page = await openDashboard(browser, { width: 1280, height: 900 });
 
   assert.equal(await page.locator('#versionTag').count(), 0, 'the visible version tag must be removed');
-  assert.equal((await page.locator('.brand-text h1').innerText()).trim(), 'FlowReplay');
+  assert.equal((await page.locator('.brand').innerText()).trim(), 'FlowReplay');
+  assert.equal(await page.getByRole('heading', { level: 1 }).textContent(), 'Record & replay');
 
   const controls = await page.evaluate(() => ({
     recorderLifecycle: [...document.querySelectorAll('.recorder-lifecycle-actions > button')].map((el) => el.id),
@@ -67,9 +69,9 @@ test('FlowReplay dashboard exposes the requested controls and table order', asyn
     'Status',
     'Actions',
     'Recorded',
-    'Editable Values',
+    'Editable values',
     'Created',
-    'Replay Result',
+    'Replay result',
   ]);
   assert.equal(controls.headers.indexOf('Actions'), controls.headers.indexOf('Status') + 1);
 });
@@ -163,26 +165,30 @@ test('FlowReplay dashboard stays aligned without attached buttons at the default
   assertClose(narrow.accuracy.right, narrow.recorder.right, 'Accuracy right edge must align on narrow screens');
 });
 
-test('Saved Entries filters pending, failed, and done rows and bulk-deletes the selected status', async (t) => {
-  const browser = await launchChromeOrSkip(t);
-  if (!browser) return;
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-
-  await page.addInitScript(() => {
+async function seedDashboard(page, stress = false) {
+  await page.addInitScript((withLongContent) => {
+    const longToken = 'unbroken-test-value'.repeat(16);
     const profiles = [
-      { id: 'recorder', name: 'Recorder', createdAt: Date.now(), lastUsedAt: Date.now() },
+      { id: 'recorder', name: withLongContent ? longToken : 'Recorder', createdAt: Date.now(), lastUsedAt: Date.now() },
       { id: 'target', name: 'Target', createdAt: Date.now(), lastUsedAt: Date.now() },
     ];
+    const pendingUrl = withLongContent ? `https://example.test/${longToken}` : 'https://example.test/pending';
     let entries = [
-      { id: 'pending-entry', entry_no: 1, status: 'pending', start_url: 'https://example.test/pending', action_count: 4, field_count: 2, created_at: '2026-07-30T01:00:00.000Z', replay_result: '' },
-      { id: 'failed-entry', entry_no: 2, status: 'failed', start_url: 'https://example.test/failed', action_count: 5, field_count: 3, created_at: '2026-07-30T02:00:00.000Z', replay_result: 'Target match failed' },
+      { id: 'pending-entry', entry_no: 1, status: 'pending', start_url: pendingUrl, action_count: 4, field_count: 2, created_at: '2026-07-30T01:00:00.000Z', replay_result: '' },
+      { id: 'failed-entry', entry_no: 2, status: 'failed', start_url: 'https://example.test/failed', action_count: 5, field_count: 3, created_at: '2026-07-30T02:00:00.000Z', replay_result: withLongContent ? longToken : 'Target match failed' },
       { id: 'done-entry', entry_no: 3, status: 'done', start_url: 'https://example.test/done', action_count: 6, field_count: 4, created_at: '2026-07-30T03:00:00.000Z', replay_result: 'Replayed and verified' },
     ];
+    const fields = [{ id: 'field-1', label: withLongContent ? longToken : 'Notes', value: { kind: 'text', value: 'Recorded note' } }];
     window.__bulkDeleteCalls = [];
+    window.__profileCreates = [];
+    window.__entryEdits = [];
     window.api = {
       getAppInfo: async () => ({ name: 'FlowReplay', version: 'test' }),
       listProfiles: async () => profiles,
-      createProfile: async () => null,
+      createProfile: async (name) => {
+        window.__profileCreates.push(name);
+        profiles.push({ id: 'new-profile', name, createdAt: Date.now() });
+      },
       renameProfile: async () => null,
       deleteProfile: async () => null,
       getRoles: async () => ({ leaderId: 'recorder', followerId: 'target' }),
@@ -191,7 +197,9 @@ test('Saved Entries filters pending, failed, and done rows and bulk-deletes the 
       setSettings: async () => ({}),
       copyText: async () => true,
       getDiagnostics: async (operation) => ({ code: 'CM-STATUS', operation, capture: { actionCount: 0, fieldCount: 0 } }),
-      getLastDiagnostic: async () => null,
+      getLastDiagnostic: async () => withLongContent ? {
+        code: `CM-${longToken}`, operation: 'replay:next', message: longToken,
+      } : null,
       getStatus: async () => ({ mode: 'idle', recorderOpen: false, targetOpen: false, recording: false, replaying: false, actionCount: 0 }),
       openRecorder: async () => ({}),
       startRecording: async () => ({}),
@@ -200,8 +208,11 @@ test('Saved Entries filters pending, failed, and done rows and bulk-deletes the 
       openTarget: async () => ({}),
       closeTarget: async () => ({}),
       listEntries: async () => entries.map((entry) => ({ ...entry })),
-      getEntry: async (id) => entries.find((entry) => entry.id === id) || null,
-      updateEntryField: async () => null,
+      getEntry: async (id) => {
+        const entry = entries.find((item) => item.id === id);
+        return entry && { ...entry, steps: [{ fields }] };
+      },
+      updateEntryField: async (id, value) => window.__entryEdits.push({ id, value }),
       deleteEntry: async (id) => { entries = entries.filter((entry) => entry.id !== id); },
       deleteEntriesByStatus: async (status) => {
         window.__bulkDeleteCalls.push(status);
@@ -214,23 +225,36 @@ test('Saved Entries filters pending, failed, and done rows and bulk-deletes the 
       replayAll: async () => ({ results: [] }),
       stopReplay: async () => ({}),
       onStatus: () => {},
-      onLog: () => {},
+      onLog: (fn) => { if (withLongContent) fn({ level: 'warn', text: longToken }); },
       onOperationError: () => {},
     };
-  });
-
+  }, stress);
   await page.goto(rendererUrl);
   await page.waitForFunction(() => document.querySelectorAll('#entryBody tr[data-id]').length === 3);
+}
+
+test('Saved entries can be filtered by keyboard or click and bulk deletion requires confirmation', async (t) => {
+  const browser = await launchChromeOrSkip(t);
+  if (!browser) return;
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await seedDashboard(page);
   assert.equal(await page.evaluate(() => window.__lastError || null), null, 'renderer must initialize without a runtime error');
   await assertFilterCounts(page, { all: 3, pending: 1, failed: 1, done: 1 });
 
+  await page.locator('#filterAll').press('ArrowRight');
+  assert.equal(await page.locator('#filterPending').getAttribute('aria-selected'), 'true');
   await selectEntryFilter(page, 'pending', ['pending-entry']);
   await selectEntryFilter(page, 'done', ['done-entry']);
   await selectEntryFilter(page, 'failed', ['failed-entry']);
   assert.equal(await page.locator('#deleteFilteredBtn').isEnabled(), true);
 
-  page.once('dialog', (dialog) => dialog.accept());
   await page.locator('#deleteFilteredBtn').click();
+  await page.locator('#confirmDialog').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('#confirmDialog').waitFor({ state: 'hidden' });
+  assert.deepEqual(await page.evaluate(() => window.__bulkDeleteCalls), []);
+  await page.locator('#deleteFilteredBtn').click();
+  await page.locator('#confirmDelete').click();
   await page.waitForFunction(() => window.__bulkDeleteCalls.length === 1);
   assert.deepEqual(await page.evaluate(() => window.__bulkDeleteCalls), ['failed']);
   await page.waitForFunction(() => document.querySelector('#filterFailedCount').textContent.trim() === '0');
@@ -238,6 +262,63 @@ test('Saved Entries filters pending, failed, and done rows and bulk-deletes the 
   assert.equal(await page.locator('#entryBody tr[data-id]').count(), 0);
   assert.equal(await page.locator('#deleteFilteredBtn').isDisabled(), true);
 });
+
+test('Touch navigation and dialogs fit long dashboard content at phone, tablet, and desktop widths', async (t) => {
+  const browser = await launchChromeOrSkip(t);
+  if (!browser) return;
+  const page = await browser.newPage({ viewport: { width: 320, height: 700 }, isMobile: true, hasTouch: true });
+  await seedDashboard(page, true);
+
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await assertNoOverflow(page, width, ['.workspace', '.profile-panel', '.diagnostic-panel', '.entries-table', '.profiles-card', '.log']);
+  }
+
+  await page.setViewportSize({ width: 320, height: 700 });
+  for (const [label, selector] of [['Entries', '#entries'], ['Activity', '#activity'], ['Profiles', '#profiles']]) {
+    const link = page.getByRole('navigation', { name: 'Workspace' }).getByRole('link', { name: label });
+    await link.tap();
+    await page.waitForFunction((hash) => {
+      const active = document.querySelector('#workspaceNav [aria-current="location"]');
+      return window.location.hash === hash && active?.hash === hash;
+    }, selector);
+    const card = await page.locator(selector).boundingBox();
+    const nav = await page.locator('.sidebar').boundingBox();
+    assert.equal(nav.y, 48, 'navigation should remain below the title bar while scrolling');
+    assert.ok(card.y >= nav.y + nav.height && card.y < 700, `the ${label} section should be visible below navigation`);
+  }
+
+  await page.locator('#addProfileBtn').tap();
+  await page.locator('#modalBackdrop').waitFor();
+  await assertNoOverflow(page, 320, ['#modalBackdrop']);
+  await page.locator('#modalInput').fill('Review profile');
+  await page.locator('#modalInput').press('Enter');
+  await page.waitForFunction(() => document.querySelector('#profileList').textContent.includes('Review profile'));
+  assert.deepEqual(await page.evaluate(() => window.__profileCreates), ['Review profile']);
+
+  const viewButton = page.getByRole('button', { name: 'View or edit entry 1' });
+  await viewButton.tap();
+  await page.locator('#entryModalBackdrop').waitFor();
+  await assertNoOverflow(page, 320, ['#entryModalBackdrop', '#entryEditor', '.edit-field']);
+  await page.locator('[data-field-id="field-1"]').fill('Revised note');
+  await page.locator('#entryEditSave').tap();
+  await page.locator('#entryModalBackdrop').waitFor({ state: 'hidden' });
+  assert.deepEqual(await page.evaluate(() => window.__entryEdits), [{ id: 'field-1', value: { kind: 'text', value: 'Revised note' } }]);
+  assert.equal(await page.evaluate(() => window.__lastError || null), null);
+});
+
+async function assertNoOverflow(page, width, selectors) {
+  const checks = await page.evaluate((elements) => ({
+    viewport: document.documentElement.clientWidth,
+    document: document.documentElement.scrollWidth,
+    overflowing: elements.flatMap((selector) => [...document.querySelectorAll(selector)]
+      .filter((item) => item.scrollWidth > item.clientWidth + 1)
+      .map((item) => `${selector} +${item.scrollWidth - item.clientWidth}px`)),
+  }), selectors);
+  assert.equal(checks.viewport, width);
+  assert.ok(checks.document <= width + 1, `document overflow at ${width}px`);
+  assert.deepEqual(checks.overflowing, [], `content overflow at ${width}px`);
+}
 
 async function assertFilterCounts(page, expected) {
   const actual = await page.evaluate(() => ({

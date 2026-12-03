@@ -2,9 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;"
+      content="default-src 'self'; img-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none';"
     />
     <link rel="stylesheet" href="styles.css" />
     <title>FlowReplay</title>
@@ -12,233 +13,242 @@
   <body>
     <header class="topbar">
       <div class="brand">
-        <span class="logo" aria-hidden="true">
-          <img src="icon.png" alt="" />
-        </span>
-        <div class="brand-text">
-          <h1>FlowReplay</h1>
-          <p>Record browser actions now, replay them later in exact order</p>
-        </div>
+        <img src="icon.png" width="28" height="28" alt="" />
+        <span>FlowReplay</span>
       </div>
-      <div class="status-pill" id="statusPill" data-state="idle">
-        <span class="dot"></span>
+      <div class="status-pill" id="statusPill" data-state="idle" role="status">
+        <span class="dot" aria-hidden="true"></span>
         <span id="statusText">Idle</span>
       </div>
     </header>
 
-    <main class="grid">
-      <section class="diagnostic-panel span2" id="diagnosticPanel" role="status" aria-live="polite" hidden>
-        <span class="diagnostic-indicator" aria-hidden="true"></span>
-        <div class="diagnostic-content">
-          <strong id="diagnosticTitle">Operation diagnostic</strong>
-          <span id="diagnosticSummary"></span>
-          <small id="diagnosticDetail"></small>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <nav class="workspace-nav" id="workspaceNav" aria-label="Workspace">
+          <a href="#hero" aria-current="location"><span class="icon icon-workspace" aria-hidden="true"></span>Workflow</a>
+          <a href="#entries"><span class="icon icon-entries" aria-hidden="true"></span>Entries</a>
+          <a href="#profiles"><span class="icon icon-profile" aria-hidden="true"></span>Profiles</a>
+          <a href="#activity"><span class="icon icon-activity" aria-hidden="true"></span>Activity</a>
+        </nav>
+        <div class="local-status">
+          <span class="icon icon-lock" aria-hidden="true"></span>
+          <span>Local workspace</span>
         </div>
-        <div class="diagnostic-actions">
-          <code id="diagnosticCode"></code>
-          <button class="btn small" id="copyDiagnosticBtn">Copy report</button>
-          <button class="icon-btn" id="dismissDiagnosticBtn" title="Dismiss diagnostic" aria-label="Dismiss diagnostic">&times;</button>
-        </div>
-      </section>
+      </aside>
 
-      <section class="hero span2" id="hero">
-        <div class="hero-top" id="heroTop">
-          <div class="hero-title">
-            <h2>Ordered action history</h2>
-            <p class="muted" id="mirrorHint">Record every action in order, save once, then replay the same history in the Target profile.</p>
+      <main class="workspace">
+        <section class="workflow" id="hero" aria-labelledby="workspaceTitle" tabindex="-1">
+          <div class="hero-banner" id="heroTop">
+            <div class="hero-copy">
+              <h1 id="workspaceTitle">Record &amp; <span>replay</span></h1>
+              <p id="mirrorHint">Record actions in one Chrome profile and replay them in another.</p>
+              <div class="hero-actions">
+                <a class="queue-link" href="#entries">
+                  <span class="icon icon-entries" aria-hidden="true"></span>
+                  <span><strong id="pendingCount">0</strong> pending</span>
+                </a>
+                <a class="setup-link" id="setupProfilesLink" href="#profiles" hidden>Set up profiles</a>
+              </div>
+            </div>
+            <div class="hero-visual" aria-hidden="true">
+              <div class="diagram-track">
+                <span class="diagram-node diagram-source"><span class="icon icon-record"></span></span>
+                <span class="diagram-signal"></span>
+                <span class="diagram-node diagram-target"><span class="icon icon-play"></span></span>
+              </div>
+            </div>
           </div>
-          <div class="count-stack">
-            <strong id="pendingCount">0</strong>
-            <span>pending</span>
-          </div>
-        </div>
 
-        <div class="profile-panels" id="flow">
-          <section class="profile-panel recorder-panel">
-            <div class="panel-heading">
-              <span class="phase-number">01</span>
-              <div><strong>Record actions</strong><small>Every interaction is kept in order</small></div>
+          <section class="diagnostic-panel" id="diagnosticPanel" role="status" aria-live="polite" hidden>
+            <span class="diagnostic-indicator" aria-hidden="true">!</span>
+            <div class="diagnostic-content">
+              <strong id="diagnosticTitle">Operation diagnostic</strong>
+              <span id="diagnosticSummary"></span>
+              <small id="diagnosticDetail"></small>
             </div>
-            <div class="node">
-              <div class="node-avatar leader" id="leaderAvatar">-</div>
-              <div class="node-body">
-                <span class="node-role">Recorder / source</span>
-                <select id="leaderSel"></select>
-              </div>
-            </div>
-            <div class="panel-checklist">
-              <span><i>1</i>Open the page where work should begin</span>
-              <span><i>2</i>Start recording, perform the work, then save</span>
-            </div>
-            <div class="target-page-line"><span class="connection-dot recorder-dot"></span><span id="recorderPageText">Recorder Chrome is closed</span></div>
-            <div class="capture-health" id="captureHealth" data-state="idle" aria-live="polite">
-              <span class="capture-health-dot"></span>
-              <div>
-                <strong id="captureHealthTitle">Capture idle</strong>
-                <small id="captureHealthMeta">0 actions recorded</small>
-              </div>
-            </div>
-            <div class="profile-action-stack">
-              <div class="profile-actions recorder-lifecycle-actions">
-                <button class="btn" id="openRecorderBtn">Open Chrome</button>
-                <button class="btn ghost" id="cancelRecordBtn" disabled>Close Recorder</button>
-              </div>
-              <div class="profile-actions recorder-work-actions">
-                <button class="btn primary" id="startBtn" disabled>Start Recording</button>
-                <button class="btn primary" id="saveEntryBtn" disabled>Save Entry</button>
-              </div>
+            <div class="diagnostic-actions">
+              <code id="diagnosticCode"></code>
+              <button class="btn small" id="copyDiagnosticBtn">Copy report</button>
+              <button class="btn icon-btn ghost" id="dismissDiagnosticBtn" title="Dismiss diagnostic" aria-label="Dismiss diagnostic">&times;</button>
             </div>
           </section>
 
-          <button class="swap" id="swapBtn" title="Swap recorder and entry profiles" aria-label="Swap">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M7 10l-4 0 0-4"></path><path d="M3 10c4-6 11-7 16-3"></path>
-              <path d="M17 14l4 0 0 4"></path><path d="M21 14c-4 6-11 7-16 3"></path>
-            </svg>
-          </button>
+          <div class="profile-panels" id="flow">
+            <section class="profile-panel recorder-panel" aria-labelledby="recorderTitle">
+              <div class="panel-heading">
+                <span class="panel-icon" aria-hidden="true"><span class="icon icon-record"></span></span>
+                <h2 id="recorderTitle">Recorder</h2>
+              </div>
+              <div class="node">
+                <span class="node-avatar leader" id="leaderAvatar" aria-hidden="true">&ndash;</span>
+                <div class="node-body">
+                  <label class="node-role" for="leaderSel">Source Chrome profile</label>
+                  <div class="select-wrap"><select id="leaderSel"></select></div>
+                </div>
+              </div>
+              <div class="panel-status">
+                <div class="connection-line"><span class="dot recorder-dot" aria-hidden="true"></span><span id="recorderPageText">Recorder Chrome is closed</span></div>
+                <div class="capture-health" id="captureHealth" data-state="idle" aria-live="polite">
+                  <strong id="captureHealthTitle">Capture idle</strong>
+                  <small id="captureHealthMeta">0 actions recorded</small>
+                </div>
+              </div>
+              <div class="profile-action-stack">
+                <div class="profile-actions recorder-lifecycle-actions">
+                  <button class="btn primary" id="openRecorderBtn" disabled>Open Chrome</button>
+                  <button class="btn ghost" id="cancelRecordBtn" disabled>Close recorder</button>
+                </div>
+                <div class="profile-actions recorder-work-actions">
+                  <button class="btn primary" id="startBtn" disabled>Start recording</button>
+                  <button class="btn primary" id="saveEntryBtn" disabled>Save entry</button>
+                </div>
+              </div>
+            </section>
 
-          <section class="profile-panel target-panel">
-            <div class="panel-heading">
-              <span class="phase-number target">02</span>
-              <div><strong>Replay action history</strong><small>Runs the recorded actions in order</small></div>
-            </div>
-            <div class="node">
-              <div class="node-avatar follower" id="followerAvatar">-</div>
-              <div class="node-body">
-                <span class="node-role">Entry / target</span>
-                <select id="followerSel"></select>
+            <button class="btn swap" id="swapBtn" title="Swap recorder and replay profiles" aria-label="Swap profiles">
+              <span aria-hidden="true">&rightleftarrows;</span><span class="swap-label" aria-hidden="true">Swap profiles</span>
+            </button>
+
+            <section class="profile-panel target-panel" aria-labelledby="targetTitle">
+              <div class="panel-heading">
+                <span class="panel-icon" aria-hidden="true"><span class="icon icon-play"></span></span>
+                <h2 id="targetTitle">Replay target</h2>
+              </div>
+              <div class="node">
+                <span class="node-avatar follower" id="followerAvatar" aria-hidden="true">&ndash;</span>
+                <div class="node-body">
+                  <label class="node-role" for="followerSel">Destination Chrome profile</label>
+                  <div class="select-wrap"><select id="followerSel"></select></div>
+                </div>
+              </div>
+              <div class="panel-status">
+                <div class="connection-line"><span class="dot target-dot" aria-hidden="true"></span><span id="targetPageText">Target Chrome is closed</span></div>
+                <div class="start-page-box" id="startPageBox">
+                  <div class="start-page-copy">
+                    <span>Next start page</span>
+                    <strong id="nextStartUrl">No pending entry</strong>
+                  </div>
+                  <button class="btn small ghost" id="copyStartUrlBtn" disabled>Copy link</button>
+                </div>
+              </div>
+              <div class="profile-action-stack">
+                <div class="profile-actions target-run-actions">
+                  <button class="btn" id="openTargetBtn" disabled>Open Chrome</button>
+                  <button class="btn primary" id="entryNextBtn" disabled>Run next</button>
+                  <button class="btn" id="entryAllBtn" disabled>Run all</button>
+                </div>
+                <div class="profile-actions target-lifecycle-actions">
+                  <button class="btn ghost" id="closeTargetBtn" disabled>Close target</button>
+                  <button class="btn danger ghost" id="stopBtn" disabled>Stop replay</button>
+                </div>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <section class="card entries-card" id="entries" aria-labelledby="entriesTitle" tabindex="-1">
+          <div class="entries-header">
+            <div class="card-head"><h2 id="entriesTitle">Saved entries</h2></div>
+            <div class="entry-toolbar">
+              <div class="entry-filters" id="entryFilters" role="tablist" aria-label="Filter saved entries">
+                <button class="entry-filter" id="filterAll" data-filter="all" role="tab" aria-selected="true" aria-controls="entryResults">All <span id="filterAllCount">0</span></button>
+                <button class="entry-filter" id="filterPending" data-filter="pending" role="tab" aria-selected="false" aria-controls="entryResults" tabindex="-1">Pending <span id="filterPendingCount">0</span></button>
+                <button class="entry-filter" id="filterFailed" data-filter="failed" role="tab" aria-selected="false" aria-controls="entryResults" tabindex="-1">Failed <span id="filterFailedCount">0</span></button>
+                <button class="entry-filter" id="filterDone" data-filter="done" role="tab" aria-selected="false" aria-controls="entryResults" tabindex="-1">Done <span id="filterDoneCount">0</span></button>
+              </div>
+              <div class="entries-actions">
+                <button class="btn small danger ghost" id="deleteFilteredBtn" disabled>Delete filtered</button>
+                <button class="btn small ghost" id="refreshEntriesBtn">Refresh</button>
               </div>
             </div>
-            <div class="start-page-box" id="startPageBox">
-              <div class="start-page-copy">
-                <span>Auto-open start page</span>
-                <strong id="nextStartUrl">No pending entry</strong>
-              </div>
-              <button class="btn tiny" id="copyStartUrlBtn" disabled>Copy link</button>
+          </div>
+          <div class="entry-results" id="entryResults" role="tabpanel" aria-labelledby="filterAll" tabindex="0">
+            <table class="entries-table" role="table" aria-label="Saved recordings">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th scope="col" role="columnheader">#</th>
+                  <th scope="col" role="columnheader">Recording</th>
+                  <th scope="col" role="columnheader">Status</th>
+                  <th scope="col" role="columnheader">Actions</th>
+                  <th scope="col" role="columnheader">Recorded</th>
+                  <th scope="col" role="columnheader">Editable values</th>
+                  <th scope="col" role="columnheader">Created</th>
+                  <th scope="col" role="columnheader">Replay result</th>
+                </tr>
+              </thead>
+              <tbody id="entryBody" role="rowgroup"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <div class="support-panels">
+          <section class="card profiles-card" id="profiles" aria-labelledby="profilesTitle" tabindex="-1">
+            <div class="card-head">
+              <h2 id="profilesTitle">Chrome profiles</h2>
+              <button class="btn small" id="addProfileBtn"><span aria-hidden="true">+</span> New profile</button>
             </div>
-            <div class="target-page-line"><span class="connection-dot target-dot"></span><span id="targetPageText">Target Chrome is closed</span></div>
-            <div class="profile-action-stack">
-              <div class="profile-actions target-run-actions">
-                <button class="btn" id="openTargetBtn">Open Chrome</button>
-                <button class="btn primary" id="entryNextBtn" disabled>Run Next</button>
-                <button class="btn secondary" id="entryAllBtn" disabled>Run All</button>
-              </div>
-              <div class="profile-actions target-lifecycle-actions">
-                <button class="btn ghost" id="closeTargetBtn" disabled>Close Target</button>
-                <button class="btn danger ghost" id="stopBtn" disabled>Stop Entry</button>
-              </div>
-            </div>
+            <p class="section-note">Profiles keep separate logins and browsing data.</p>
+            <ul class="profile-list" id="profileList"></ul>
+          </section>
+
+          <section class="card accuracy-card" aria-labelledby="safeguardsTitle">
+            <div class="card-head"><h2 id="safeguardsTitle">Replay safeguards</h2></div>
+            <ul class="safeguard-list">
+              <li><span class="check-icon" aria-hidden="true"></span><div><strong>Verify every action</strong><p>Replay checks the result before continuing.</p></div></li>
+              <li><span class="check-icon" aria-hidden="true"></span><div><strong>Isolate failed entries</strong><p>Run all continues with the rest of the queue after a mismatch.</p></div></li>
+              <li><span class="check-icon" aria-hidden="true"></span><div><strong>Keep recoverable history</strong><p>Saved entries and replay results stay on this device.</p></div></li>
+            </ul>
           </section>
         </div>
-      </section>
 
-      <section class="support-panels span2">
-        <section class="card support-card profiles-card">
+        <section class="card log-card" id="activity" aria-labelledby="activityTitle" tabindex="-1">
           <div class="card-head">
-            <h2>Profiles</h2>
-            <button class="btn small" id="addProfileBtn">+ New profile</button>
+            <h2 id="activityTitle">Activity</h2>
+            <button class="btn small ghost" id="clearLog">Clear log</button>
           </div>
-          <p class="muted tiny mb">Profiles are persistent Chrome sessions. Recorder and Entry must be different.</p>
-          <ul class="profile-list" id="profileList"></ul>
+          <div class="log" id="log" role="region" aria-label="Activity log" tabindex="0"></div>
         </section>
-        <span class="support-gap" aria-hidden="true"></span>
-        <section class="card support-card accuracy-card">
-          <h2 class="mb">Accuracy Rules</h2>
-          <label class="check">
-            <input type="checkbox" checked disabled />
-            <span class="check-text">
-              <strong>Action-by-action verification</strong>
-              <em>Each recorded data action is verified before continuing.</em>
-            </span>
-          </label>
-          <label class="check">
-            <input type="checkbox" checked disabled />
-            <span class="check-text">
-              <strong>Failed entry isolation</strong>
-              <em>A mismatch stops only that entry; Run All continues with the remaining queue.</em>
-            </span>
-          </label>
-          <label class="check">
-            <input type="checkbox" checked disabled />
-            <span class="check-text">
-              <strong>Local durable storage</strong>
-              <em>Entries are committed locally with recoverable replay history.</em>
-            </span>
-          </label>
-        </section>
-      </section>
-
-      <section class="card entries-card span2">
-        <div class="card-head entries-card-head">
-          <h2>Saved Entries</h2>
-          <div class="entry-filters" id="entryFilters" role="tablist" aria-label="Filter saved entries">
-            <button class="entry-filter active" data-filter="all" role="tab" aria-selected="true">All <span id="filterAllCount">0</span></button>
-            <button class="entry-filter" data-filter="pending" role="tab" aria-selected="false">Pending <span id="filterPendingCount">0</span></button>
-            <button class="entry-filter" data-filter="failed" role="tab" aria-selected="false">Failed <span id="filterFailedCount">0</span></button>
-            <button class="entry-filter" data-filter="done" role="tab" aria-selected="false">Done <span id="filterDoneCount">0</span></button>
-          </div>
-          <div class="log-meta">
-            <span id="savedCount" class="counter">0 saved</span>
-            <button class="btn small danger" id="deleteFilteredBtn" disabled>Delete filtered</button>
-            <button class="btn small ghost" id="refreshEntriesBtn">Refresh</button>
-          </div>
-        </div>
-        <div class="table-wrap">
-          <table class="entries-table">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Recording</th>
-                <th>Status</th>
-                <th>Actions</th>
-                <th>Recorded</th>
-                <th>Editable Values</th>
-                <th>Created</th>
-                <th>Replay Result</th>
-              </tr>
-            </thead>
-            <tbody id="entryBody">
-              <tr><td colspan="8" class="muted ta-center">No entries yet.</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section class="card log-card span2">
-        <div class="card-head">
-          <h2>Activity</h2>
-          <button class="btn small ghost" id="clearLog">Clear</button>
-        </div>
-        <div class="log" id="log"></div>
-      </section>
-    </main>
-
-    <div class="modal-backdrop" id="modalBackdrop" hidden>
-      <div class="modal" role="dialog" aria-modal="true">
-        <h3 id="modalTitle">Profile name</h3>
-        <input type="text" id="modalInput" autocomplete="off" spellcheck="false" />
-        <div class="modal-actions">
-          <button class="btn ghost" id="modalCancel">Cancel</button>
-          <button class="btn primary" id="modalOk">OK</button>
-        </div>
-      </div>
+      </main>
     </div>
 
-    <div class="modal-backdrop" id="entryModalBackdrop" hidden>
-      <div class="modal wide" role="dialog" aria-modal="true">
-        <div class="card-head">
-          <h3 id="entryModalTitle">Entry</h3>
-          <button class="btn tiny ghost" id="entryModalClose">Close</button>
-        </div>
-        <div class="entry-editor" id="entryEditor"></div>
+    <dialog class="modal" id="modalBackdrop" aria-labelledby="modalTitle">
+      <form method="dialog" class="modal-form">
+        <div class="modal-head"><h2 id="modalTitle">New profile</h2></div>
+        <label class="modal-field" for="modalInput">
+          Profile name
+          <input type="text" id="modalInput" autocomplete="off" spellcheck="false" required autofocus />
+        </label>
         <div class="modal-actions">
-          <button class="btn ghost" id="entryEditCancel">Cancel</button>
-          <button class="btn primary" id="entryEditSave">Save changes</button>
+          <button class="btn ghost" id="modalCancel" type="button">Cancel</button>
+          <button class="btn primary" id="modalOk" value="confirm">Create profile</button>
         </div>
-      </div>
-    </div>
+      </form>
+    </dialog>
 
-    <div class="toast" id="toast"></div>
+    <dialog class="modal wide" id="entryModalBackdrop" aria-labelledby="entryModalTitle">
+      <div class="modal-head">
+        <h2 id="entryModalTitle">Entry</h2>
+        <button class="btn icon-btn ghost" id="entryModalClose" aria-label="Close entry editor" title="Close entry editor" autofocus>&times;</button>
+      </div>
+      <div class="entry-editor" id="entryEditor"></div>
+      <div class="modal-actions">
+        <button class="btn ghost" id="entryEditCancel">Cancel</button>
+        <button class="btn primary" id="entryEditSave">Save changes</button>
+      </div>
+    </dialog>
+
+    <dialog class="modal" id="confirmDialog" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
+      <form method="dialog" class="modal-form">
+        <div class="modal-head"><h2 id="confirmTitle">Delete item?</h2></div>
+        <p class="modal-message" id="confirmMessage"></p>
+        <div class="modal-actions">
+          <button class="btn ghost" id="confirmCancel" value="cancel" autofocus>Cancel</button>
+          <button class="btn danger-solid" id="confirmDelete" value="confirm">Delete</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div class="toast" id="toast" role="status"></div>
     <script src="renderer.js"></script>
   </body>
 </html>

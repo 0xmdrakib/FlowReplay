@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none';" />
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="activation.css" />
+    <title>Verify FlowReplay license</title>
+  </head>
+  <body class="activation-body">
+    <header class="topbar">
+      <div class="brand"><img src="icon.png" alt="" width="28" height="28" /><span>FlowReplay</span></div>
+    </header>
+    <main class="activation-main">
+      <div class="activation-graphic" aria-hidden="true"></div>
+      <section class="activation-card" aria-labelledby="title">
+        <p class="activation-label">Official Windows edition</p>
+        <h1 id="title">Verify your license.</h1>
+        <p id="message">Connect to the internet so FlowReplay can check this computer’s activation.</p>
+        <div class="activation-actions">
+          <button class="btn primary" id="retryBtn">Retry</button>
+          <button class="btn" id="resetLicenseBtn">Enter a license key</button>
+          <button class="btn ghost" id="openDashboard">Open account</button>
+        </div>
+        <p id="retryStatus" class="activation-status" role="status"></p>
+      </section>
+    </main>
+    <script src="blocked.js"></script>
+  </body>
+</html>

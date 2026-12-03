@@ -121,7 +121,7 @@ function adoptStatus(next) {
 }
 
 function renderSelectors() {
-  const opts = '<option value="">- select -</option>' + state.profiles.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
+  const opts = '<option value="">Choose a profile</option>' + state.profiles.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
   $('leaderSel').innerHTML = opts;
   $('followerSel').innerHTML = opts;
   $('leaderSel').value = state.roles.leaderId || '';
@@ -135,16 +135,19 @@ function updateSelectorDisabled() {
   const targetOpen = isTargetOpen(state.status);
   const active = state.status.recording || state.status.replaying;
   const busy = state.pendingActions.size > 0;
-  $('leaderSel').disabled = recorderOpen || active || busy;
-  $('followerSel').disabled = targetOpen || active || busy;
-  $('swapBtn').disabled = recorderOpen || targetOpen || active || busy;
+  const noProfiles = state.profiles.length === 0;
+  $('leaderSel').disabled = noProfiles || recorderOpen || active || busy;
+  $('followerSel').disabled = noProfiles || targetOpen || active || busy;
+  $('swapBtn').disabled = noProfiles || recorderOpen || targetOpen || active || busy;
 }
 
 function updateAvatars() {
   const lp = state.profiles.find((p) => p.id === $('leaderSel').value);
   const fp = state.profiles.find((p) => p.id === $('followerSel').value);
-  $('leaderAvatar').textContent = lp ? initials(lp.name) : '-';
-  $('followerAvatar').textContent = fp ? initials(fp.name) : '-';
+  $('leaderAvatar').textContent = lp ? initials(lp.name) : '–';
+  $('followerAvatar').textContent = fp ? initials(fp.name) : '–';
+  $('leaderSel').title = lp ? lp.name : '';
+  $('followerSel').title = fp ? fp.name : '';
 }
 
 function initials(name) {
@@ -156,24 +159,23 @@ function initials(name) {
 function renderProfiles() {
   const ul = $('profileList');
   if (!state.profiles.length) {
-    ul.innerHTML = '<li class="empty">No profiles yet - create one to get started.</li>';
+    ul.innerHTML = '<li class="empty">No profiles yet. Create one for recording and another for replay.</li>';
     return;
   }
   ul.innerHTML = state.profiles.map((p) => `
-    <li data-id="${p.id}">
+    <li data-id="${esc(p.id)}">
       <span class="pavatar">${esc(initials(p.name))}</span>
       <span class="pname">${esc(p.name)}</span>
-      <span class="pmeta">${p.lastUsedAt ? 'last used ' + timeAgo(p.lastUsedAt) : 'never used'}</span>
+      <span class="pmeta">${p.lastUsedAt ? 'Last used ' + timeAgo(p.lastUsedAt) : 'Never used'}</span>
       <span class="prow-actions">
-        <button class="btn tiny ghost" data-act="rename">Rename</button>
-        <button class="btn tiny danger ghost" data-act="delete">Delete</button>
+        <button class="btn small ghost" data-act="rename" aria-label="Rename ${esc(p.name)}">Rename</button>
+        <button class="btn small danger ghost" data-act="delete" aria-label="Delete ${esc(p.name)}">Delete</button>
       </span>
     </li>`).join('');
 }
 
 function applyStatus() {
   const s = state.status || {};
-  const actionCount = statusActionCount(s);
   const recorderOpen = isRecorderOpen(s);
   const targetOpen = isTargetOpen(s);
   const recorderReady = !!(s.recorderReady || (recorderOpen && s.mode === 'idle'));
@@ -182,48 +184,57 @@ function applyStatus() {
   const replaying = !!s.replaying;
   const busy = state.pendingActions.size > 0;
   const stopPending = state.pendingActions.has('replay:stop');
+  const pendingCount = pendingEntries().length;
   const pill = $('statusPill');
   const txt = $('statusText');
+  let label = 'Idle';
+  let hint = 'Record actions in one Chrome profile and replay them in another.';
+  let pillState = 'idle';
   if (recording) {
-    pill.dataset.state = 'running';
-    txt.textContent = 'Recording';
-    $('mirrorHint').textContent = `Recording: ${actionCount} action(s) stored in order.`;
+    pillState = 'running';
+    label = 'Recording';
+    hint = 'Finish the workflow in Chrome, then save the entry.';
   } else if (replaying) {
-    pill.dataset.state = 'mirroring';
-    txt.textContent = 'Entering';
-    $('mirrorHint').textContent = s.currentReplayEntry
-      ? `Replaying Entry #${s.currentReplayEntry.entry_no}: action ${s.currentReplayEntry.action_no || 0} of ${s.currentReplayEntry.action_count || 0}.`
-      : 'Replaying saved action history.';
+    pillState = 'mirroring';
+    label = 'Replaying';
+    hint = s.currentReplayEntry
+      ? `Entry #${s.currentReplayEntry.entry_no} · Action ${s.currentReplayEntry.action_no || 0} of ${s.currentReplayEntry.action_count || 0}`
+      : 'Replaying the saved actions in the target profile.';
   } else if (recorderReady && targetReady) {
-    pill.dataset.state = 'ready';
-    txt.textContent = 'Browsers Open';
-    $('mirrorHint').textContent = 'Both Chrome profiles are open. Start recording or entry from the matching profile card.';
+    pillState = 'ready';
+    label = 'Browsers open';
+    hint = 'Start a recording or run a saved entry.';
   } else if (recorderReady) {
-    pill.dataset.state = 'ready';
-    txt.textContent = 'Recorder Open';
-    $('mirrorHint').textContent = 'Recorder Chrome is open. Navigate to the start page, then press Start Recording when you are ready.';
+    pillState = 'ready';
+    label = 'Recorder open';
+    hint = 'Go to the start page in Chrome, then start recording.';
   } else if (targetReady) {
-    pill.dataset.state = 'ready';
-    txt.textContent = 'Target Open';
-    $('mirrorHint').textContent = 'Entry Target Chrome is open. Press Entry Next or Entry All when you want to start entry.';
-  } else {
-    pill.dataset.state = 'idle';
-    txt.textContent = 'Idle';
-    $('mirrorHint').textContent = 'Open the Recorder or Entry Target profile first, then start the action you need.';
+    pillState = 'ready';
+    label = 'Target open';
+    hint = 'Run the next saved entry or the entire pending queue.';
+  } else if (state.profiles.length < 2) {
+    hint = 'Create two Chrome profiles to start recording and replaying.';
+  } else if (!state.roles.leaderId || !state.roles.followerId) {
+    hint = 'Choose a Chrome profile for recording and another for replay.';
   }
+  pill.dataset.state = pillState;
+  if (txt.textContent !== label) txt.textContent = label;
+  if ($('mirrorHint').textContent !== hint) $('mirrorHint').textContent = hint;
+  $('setupProfilesLink').hidden = state.profiles.length >= 2 || recording || replaying;
 
-  $('openRecorderBtn').disabled = recorderOpen || recording || replaying || busy;
+  $('openRecorderBtn').disabled = !state.roles.leaderId || recorderOpen || recording || replaying || busy;
   $('startBtn').disabled = !recorderReady || recording || replaying || busy;
   $('saveEntryBtn').disabled = !recording || busy;
   $('cancelRecordBtn').disabled = !recorderOpen || replaying || busy;
-  $('cancelRecordBtn').textContent = recording ? 'Cancel Recording' : 'Close Recorder';
-  $('openTargetBtn').disabled = targetOpen || recording || replaying || busy;
+  $('cancelRecordBtn').textContent = recording ? 'Cancel recording' : 'Close recorder';
+  $('openTargetBtn').disabled = !state.roles.followerId || targetOpen || recording || replaying || busy;
   $('closeTargetBtn').disabled = !targetOpen || recording || replaying || busy;
-  $('entryNextBtn').disabled = recording || replaying || !targetOpen || pendingEntries().length === 0 || busy;
-  $('entryAllBtn').disabled = recording || replaying || !targetOpen || pendingEntries().length === 0 || busy;
+  $('entryNextBtn').disabled = recording || replaying || !targetOpen || pendingCount === 0 || busy;
+  $('entryAllBtn').disabled = $('entryNextBtn').disabled;
   $('stopBtn').disabled = !replaying || stopPending;
-  $('savedCount').textContent = `${state.entries.length} saved`;
-  $('pendingCount').textContent = String(pendingEntries().length);
+  $('pendingCount').textContent = String(pendingCount);
+  const savingEdits = state.pendingActions.has('entry:edit');
+  for (const id of ['entryModalClose', 'entryEditCancel', 'entryEditSave']) $(id).disabled = savingEdits;
   updateEntryToolbar();
   renderCaptureHealth();
   renderReplayReadiness();
@@ -255,8 +266,9 @@ function renderCaptureHealth() {
   }
 
   box.dataset.state = health;
-  $('captureHealthTitle').textContent = title;
-  $('captureHealthMeta').textContent = actionCount + ' actions recorded';
+  const meta = `${actionCount} ${actionCount === 1 ? 'action' : 'actions'} recorded`;
+  if ($('captureHealthTitle').textContent !== title) $('captureHealthTitle').textContent = title;
+  if ($('captureHealthMeta').textContent !== meta) $('captureHealthMeta').textContent = meta;
 }
 function pendingEntries() {
   return state.entries.filter((e) => e.status === 'pending').sort((a, b) => a.entry_no - b.entry_no);
@@ -273,14 +285,15 @@ function renderReplayReadiness() {
   const targetUrl = state.status && state.status.targetUrl;
   const targetText = $('targetPageText');
   const dot = document.querySelector('.target-dot');
+  targetText.title = '';
   if (!isTargetOpen(state.status)) {
     targetText.textContent = 'Target Chrome is closed';
     dot.classList.remove('online');
   } else if (!targetUrl || !/^https?:/i.test(targetUrl)) {
-    targetText.textContent = 'Run will open the recorded start page';
+    targetText.textContent = 'Replay opens the recorded start page';
     dot.classList.add('online');
   } else {
-    targetText.textContent = `Current page: ${shortDisplayUrl(targetUrl)}`;
+    targetText.textContent = shortDisplayUrl(targetUrl);
     targetText.title = targetUrl;
     dot.classList.add('online');
   }
@@ -288,6 +301,7 @@ function renderReplayReadiness() {
   const recorderUrl = state.status && state.status.recorderUrl;
   const recorderText = $('recorderPageText');
   const recorderDot = document.querySelector('.recorder-dot');
+  recorderText.title = '';
   if (!isRecorderOpen(state.status)) {
     recorderText.textContent = 'Recorder Chrome is closed';
     recorderDot.classList.remove('online');
@@ -295,7 +309,7 @@ function renderReplayReadiness() {
     recorderText.textContent = 'Open the start page in Recorder Chrome';
     recorderDot.classList.remove('online');
   } else {
-    recorderText.textContent = `Current page: ${shortDisplayUrl(recorderUrl)}`;
+    recorderText.textContent = shortDisplayUrl(recorderUrl);
     recorderText.title = recorderUrl;
     recorderDot.classList.add('online');
   }
@@ -339,25 +353,35 @@ function renderEntries() {
   const entries = filteredEntries();
   if (!entries.length) {
     const message = state.entryFilter === 'all'
-      ? 'No entries yet.'
-      : `No ${state.entryFilter} entries.`;
-    body.innerHTML = `<tr><td colspan="8" class="muted ta-center">${esc(message)}</td></tr>`;
+      ? 'No entries yet'
+      : `No ${state.entryFilter} entries`;
+    body.innerHTML = `
+      <tr class="entry-empty-row" role="row">
+        <td colspan="8" class="entry-empty" role="cell">
+          <span class="empty-icon" aria-hidden="true"><span class="icon icon-entries"></span></span>
+          <strong>${esc(message)}</strong>
+          ${state.entryFilter === 'all' ? '<p>Save a recording to add it to the replay queue.</p>' : ''}
+        </td>
+      </tr>`;
     return;
   }
   body.innerHTML = entries.map((entry) => `
-      <tr data-id="${entry.id}">
-        <td class="key-cell">#${entry.entry_no}</td>
-        <td><span class="entry-name">${esc(entryDisplayName(entry))}${entry.edited ? ' <span class="mini-badge">edited</span>' : ''}</span><span class="entry-url" title="${esc(entry.start_url || '')}">${esc(shortDisplayUrl(entry.start_url))}</span></td>
-        <td><span class="badge ${esc(entry.status || 'pending')}"><span class="dot"></span>${esc(entry.status || 'pending')}</span></td>
-        <td><div class="row-actions">
-          <button class="btn tiny" data-act="view">View/Edit</button>
-          ${entry.status === 'failed' ? '<button class="btn tiny" data-act="retry">Retry</button>' : ''}
-          <button class="btn tiny danger ghost" data-act="delete">Delete</button>
+      <tr data-id="${esc(entry.id)}" role="row">
+        <td class="key-cell" role="cell">#${esc(entry.entry_no)}</td>
+        <td class="recording-cell" role="cell">
+          <span class="entry-name">${esc(entryDisplayName(entry))}${entry.edited ? ' <span class="mini-badge">Edited</span>' : ''}</span>
+          <span class="entry-url" title="${esc(entry.start_url || '')}">${esc(shortDisplayUrl(entry.start_url))}</span>
+        </td>
+        <td class="status-cell" role="cell"><span class="badge ${esc(entry.status || 'pending')}"><span class="dot" aria-hidden="true"></span>${esc(entry.status || 'pending')}</span></td>
+        <td class="actions-cell" role="cell"><div class="row-actions">
+          <button class="btn small" data-act="view" aria-label="View or edit entry ${esc(entry.entry_no)}">View / edit</button>
+          ${entry.status === 'failed' ? `<button class="btn small" data-act="retry" aria-label="Retry entry ${esc(entry.entry_no)}">Retry</button>` : ''}
+          <button class="btn small danger ghost" data-act="delete" aria-label="Delete entry ${esc(entry.entry_no)}">Delete</button>
         </div></td>
-        <td class="count-cell">${entryActionCount(entry)} actions</td>
-        <td class="count-cell">${safeCount(entry.field_count)}</td>
-        <td>${fmtDate(entry.created_at)}</td>
-        <td class="result-cell" title="${esc(entry.replay_result || '')}">${esc(entry.replay_result || '-')}</td>
+        <td class="count-cell recorded-cell" role="cell"><span class="entry-meta-label" aria-hidden="true">Recorded</span>${entryActionCount(entry)} actions</td>
+        <td class="count-cell values-cell" role="cell"><span class="entry-meta-label" aria-hidden="true">Editable values</span>${safeCount(entry.field_count)}</td>
+        <td class="created-cell" role="cell"><span class="entry-meta-label" aria-hidden="true">Created</span>${esc(fmtDate(entry.created_at))}</td>
+        <td class="result-cell" role="cell"><span class="entry-meta-label" aria-hidden="true">Replay result</span>${esc(entry.replay_result || '–')}</td>
       </tr>`).join('');
 }
 
@@ -383,8 +407,9 @@ function updateEntryToolbar() {
 
   for (const button of $('entryFilters').querySelectorAll('[data-filter]')) {
     const active = button.dataset.filter === state.entryFilter;
-    button.classList.toggle('active', active);
     button.setAttribute('aria-selected', String(active));
+    button.tabIndex = active ? 0 : -1;
+    if (active) $('entryResults').setAttribute('aria-labelledby', button.id);
   }
 
   const deleteButton = $('deleteFilteredBtn');
@@ -396,7 +421,17 @@ function updateEntryToolbar() {
     : `Delete all ${state.entryFilter}`;
 }
 
+function syncWorkspaceNav() {
+  const current = window.location.hash || '#hero';
+  for (const link of $('workspaceNav').querySelectorAll('a')) {
+    if (link.hash === current) link.setAttribute('aria-current', 'location');
+    else link.removeAttribute('aria-current');
+  }
+}
+
 function wireEvents() {
+  syncWorkspaceNav();
+  window.addEventListener('hashchange', syncWorkspaceNav);
   $('leaderSel').addEventListener('change', queueRoleSave);
   $('followerSel').addEventListener('change', queueRoleSave);
   $('swapBtn').addEventListener('click', () => {
@@ -471,7 +506,7 @@ function wireEvents() {
   }, 'replay:stop'));
 
   $('addProfileBtn').addEventListener('click', runAction(async () => {
-    const name = await askText('Name this profile', `Profile ${state.profiles.length + 1}`);
+    const name = await askText('New Chrome profile', `Profile ${state.profiles.length + 1}`, 'Create profile');
     if (name === null) return;
     await api.createProfile(name);
     await refreshAll();
@@ -483,11 +518,14 @@ function wireEvents() {
     const id = btn.closest('li').dataset.id;
     const profile = state.profiles.find((p) => p.id === id);
     if (btn.dataset.act === 'rename') {
-      const name = await askText('Rename profile', profile ? profile.name : '');
-      if (name) await api.renameProfile(id, name);
+      const name = await askText('Rename profile', profile ? profile.name : '', 'Save name');
+      if (!name) return;
+      await api.renameProfile(id, name);
     } else if (btn.dataset.act === 'delete') {
-      if (isRecorderOpen(state.status) || isTargetOpen(state.status) || state.status.recording || state.status.replaying) return toast('Close Chrome profiles or stop entry before deleting a profile.', true);
-      if (confirm(`Delete "${profile ? profile.name : ''}"?\n\nThis erases its saved logins and data.`)) await api.deleteProfile(id);
+      if (isRecorderOpen(state.status) || isTargetOpen(state.status) || state.status.recording || state.status.replaying) return toast('Close both Chrome profiles before deleting a profile.', true);
+      const accepted = await askConfirmation('Delete Chrome profile?', `Deleting “${profile ? profile.name : ''}” erases its saved logins and browsing data.`);
+      if (!accepted) return;
+      await api.deleteProfile(id);
     }
     await refreshAll();
   }, 'profile:change'));
@@ -504,7 +542,8 @@ function wireEvents() {
       toast('Entry returned to the pending queue');
       await refreshAll();
     } else if (btn.dataset.act === 'delete') {
-      if (confirm('Delete this saved entry?')) {
+      const entry = state.entries.find((item) => item.id === id);
+      if (entry && await askConfirmation(`Delete entry #${entry.entry_no}?`, 'The recording and its replay result will be permanently removed.')) {
         await api.deleteEntry(id);
         await refreshAll();
       }
@@ -514,10 +553,25 @@ function wireEvents() {
   $('entryFilters').addEventListener('click', (ev) => {
     const button = ev.target.closest('button[data-filter]');
     if (!button) return;
-    const filter = button.dataset.filter;
-    if (!['all', 'pending', 'failed', 'done'].includes(filter)) return;
-    state.entryFilter = filter;
+    state.entryFilter = button.dataset.filter;
     renderEntries();
+  });
+
+  $('entryFilters').addEventListener('keydown', (ev) => {
+    const tabs = [...$('entryFilters').querySelectorAll('[role="tab"]')];
+    const current = tabs.indexOf(ev.target);
+    if (current < 0) return;
+    let next;
+    switch (ev.key) {
+      case 'ArrowLeft': next = (current + tabs.length - 1) % tabs.length; break;
+      case 'ArrowRight': next = (current + 1) % tabs.length; break;
+      case 'Home': next = 0; break;
+      case 'End': next = tabs.length - 1; break;
+      default: return;
+    }
+    ev.preventDefault();
+    tabs[next].click();
+    tabs[next].focus();
   });
 
   $('deleteFilteredBtn').addEventListener('click', runAction(async () => {
@@ -525,7 +579,11 @@ function wireEvents() {
     if (!['pending', 'failed', 'done'].includes(status)) return;
     const count = state.entries.filter((entry) => entry.status === status).length;
     if (!count) return;
-    if (!confirm(`Delete all ${count} ${status} ${count === 1 ? 'entry' : 'entries'}?\n\nThis cannot be undone.`)) return;
+    const accepted = await askConfirmation(
+      `Delete all ${count} ${status} ${count === 1 ? 'entry' : 'entries'}?`,
+      'The selected recordings and their replay results will be permanently removed.',
+    );
+    if (!accepted) return;
     const result = await api.deleteEntriesByStatus(status);
     const deleted = safeCount(result && result.deleted);
     if (status === 'failed') {
@@ -540,9 +598,14 @@ function wireEvents() {
   $('clearLog').addEventListener('click', () => renderLog([]));
   $('copyDiagnosticBtn').addEventListener('click', runAction(copyDiagnosticReport, 'diagnostics:copy'));
   $('dismissDiagnosticBtn').addEventListener('click', dismissDiagnostic);
+  $('modalCancel').addEventListener('click', () => $('modalBackdrop').close());
   $('entryModalClose').addEventListener('click', closeEntryEditor);
   $('entryEditCancel').addEventListener('click', closeEntryEditor);
   $('entryEditSave').addEventListener('click', runAction(saveEntryEdits, 'entry:edit'));
+  $('entryModalBackdrop').addEventListener('cancel', (event) => {
+    if (state.pendingActions.has('entry:edit')) event.preventDefault();
+  });
+  $('entryModalBackdrop').addEventListener('close', () => { state.editingEntry = null; });
 }
 
 function queueRoleSave() {
@@ -556,6 +619,7 @@ function queueRoleSave() {
   const version = ++roleSelectionVersion;
   state.roles = { leaderId, followerId };
   updateAvatars();
+  applyStatus();
   roleSaveChain = roleSaveChain.then(async () => {
     const saved = await api.setRoles(leaderId, followerId);
     if (version === roleSelectionVersion) state.roles = saved || { leaderId, followerId };
@@ -564,6 +628,7 @@ function queueRoleSave() {
     if (version === roleSelectionVersion) {
       state.roles = await api.getRoles().catch(() => state.roles);
       renderSelectors();
+      applyStatus();
     }
   });
   return roleSaveChain;
@@ -577,14 +642,14 @@ async function openEntryEditor(id) {
   const entry = await api.getEntry(id);
   if (!entry) return toast('Entry not found', true);
   state.editingEntry = entry;
-  $('entryModalTitle').textContent = `Entry #${entry.entry_no} - Editable values`;
+  $('entryModalTitle').textContent = `Edit entry #${entry.entry_no}`;
   const fields = (entry.steps || []).flatMap((group) => group.fields || []);
   $('entryEditor').innerHTML = fields.length ? `
     <section class="entry-values">
-      <h4>Recorded field values</h4>
+      <h3>Recorded field values</h3>
       ${orderedEntryFields(fields).map((field, index) => fieldEditor(field, index)).join('')}
-    </section>` : '<p class="muted">This entry contains actions without editable field values.</p>'; 
-  $('entryModalBackdrop').hidden = false;
+    </section>` : '<p>This entry has no editable field values.</p>';
+  $('entryModalBackdrop').showModal();
 }
 
 function orderedEntryFields(fields) {
@@ -600,9 +665,10 @@ function orderedEntryFields(fields) {
 
 function fieldEditor(field, orderIndex) {
   const value = field.value || {};
+  const typeLabel = field.type || field.tag;
   let label = field.label || field.name || field.dom_id || field.field_key || 'Field';
   if (value.kind === 'custom-select' && /^[a-z0-9_-]{4,12}$/i.test(label)) label = 'Dropdown selection';
-  const base = `data-field-id="${field.id}" data-kind="${esc(value.kind || 'text')}"`;
+  const base = `data-field-id="${esc(field.id)}"`;
   let control = '';
   if (value.kind === 'checked' || value.kind === 'radio') {
     control = `<input ${base} type="checkbox" ${value.checked ? 'checked' : ''} />`;
@@ -617,7 +683,7 @@ function fieldEditor(field, orderIndex) {
   }
   return `
     <label class="edit-field">
-      <span><b class="field-order">${orderIndex + 1}</b>${esc(label)} <em>${esc(field.type || field.tag || '')}</em></span>
+      <span><b class="field-order">${orderIndex + 1}</b>${esc(label)}${typeLabel ? ` <em>${esc(typeLabel)}</em>` : ''}</span>
       ${control}
     </label>`;
 }
@@ -656,8 +722,7 @@ function findEditingField(fieldId) {
 }
 
 function closeEntryEditor() {
-  $('entryModalBackdrop').hidden = true;
-  state.editingEntry = null;
+  $('entryModalBackdrop').close();
 }
 
 const MAX_LOG = 400;
@@ -667,10 +732,10 @@ function renderLog(rows) {
   logRows = rows;
   const el = $('log');
   if (!rows.length) {
-    el.innerHTML = '<div class="empty-log">Recording and entry activity will appear here.</div>';
+    el.innerHTML = '<div class="empty-log">Recording and replay activity will appear here.</div>';
     return;
   }
-  el.innerHTML = rows.map((r) => `<div class="row"><span class="ts">${r.time}</span><span class="${r.level}">${esc(r.text)}</span></div>`).join('');
+  el.innerHTML = rows.map((r) => `<div class="row"><span class="ts">${r.time}</span><span class="${esc(r.level)}">${esc(r.text)}</span></div>`).join('');
   el.scrollTop = el.scrollHeight;
 }
 
@@ -897,34 +962,29 @@ function cleanErr(e) {
   return String((e && e.message) || e).replace(/^Error:\s*/, '').replace(/^.*Error invoking remote method '[^']+':\s*Error:\s*/, '');
 }
 
-function askText(title, defaultValue) {
+function waitForConfirmation(dialog) {
+  dialog.returnValue = '';
   return new Promise((resolve) => {
-    const backdrop = $('modalBackdrop');
-    const input = $('modalInput');
-    $('modalTitle').textContent = title;
-    input.value = defaultValue || '';
-    backdrop.hidden = false;
-    input.focus();
-    input.select();
-    const okBtn = $('modalOk');
-    const cancelBtn = $('modalCancel');
-    const done = (val) => {
-      backdrop.hidden = true;
-      okBtn.removeEventListener('click', onOk);
-      cancelBtn.removeEventListener('click', onCancel);
-      input.removeEventListener('keydown', onKey);
-      resolve(val);
-    };
-    const onOk = () => done(input.value.trim() || null);
-    const onCancel = () => done(null);
-    const onKey = (e) => {
-      if (e.key === 'Enter') onOk();
-      else if (e.key === 'Escape') onCancel();
-    };
-    okBtn.addEventListener('click', onOk);
-    cancelBtn.addEventListener('click', onCancel);
-    input.addEventListener('keydown', onKey);
+    dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm'), { once: true });
+    dialog.showModal();
   });
+}
+
+async function askText(title, defaultValue, action) {
+  const input = $('modalInput');
+  $('modalTitle').textContent = title;
+  $('modalOk').textContent = action;
+  input.value = defaultValue || '';
+  const response = waitForConfirmation($('modalBackdrop'));
+  input.select();
+  if (!await response) return null;
+  return input.value.trim() || null;
+}
+
+function askConfirmation(title, message) {
+  $('confirmTitle').textContent = title;
+  $('confirmMessage').textContent = message;
+  return waitForConfirmation($('confirmDialog'));
 }
 
 let toastTimer = null;

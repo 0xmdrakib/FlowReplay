@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none';" />
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="activation.css" />
+    <title>Activate FlowReplay</title>
+  </head>
+  <body class="activation-body">
+    <header class="topbar">
+      <div class="brand"><img src="icon.png" alt="" width="28" height="28" /><span>FlowReplay</span></div>
+    </header>
+    <main class="activation-main">
+      <div class="activation-graphic" aria-hidden="true"></div>
+      <section class="activation-card" aria-labelledby="title">
+        <p class="activation-label">Official Windows edition</p>
+        <h1 id="title">Activate FlowReplay.</h1>
+        <p>Paste the license key from your FlowReplay account to activate this computer.</p>
+        <form class="activation-form" id="activateForm">
+          <label for="keyInput">License key</label>
+          <input id="keyInput" type="text" placeholder="FRLY-XXXX-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="32" required />
+          <p id="errorBox" class="activation-error" role="alert" hidden></p>
+          <div class="activation-actions">
+            <button class="btn primary" type="submit" id="activateBtn">Activate</button>
+            <button class="btn ghost" type="button" id="openDashboard">Open account</button>
+          </div>
+        </form>
+        <p id="toast" class="activation-status" role="status" hidden></p>
+      </section>
+    </main>
+    <script src="license-key.js"></script>
+    <script src="activate.js"></script>
+  </body>
+</html>
