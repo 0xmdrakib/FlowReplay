@@ -279,7 +279,11 @@
 .m-footer { border-top: 1px solid var(--m-line); }
 .m-footer-inner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; padding-block: 20px; }
 .m-footer nav { gap: 9px 15px; }
-.m-footer p { color: var(--m-subtle); font-size: .82rem; }
+.m-footer p { color: var(--m-subtle); font-size: .82rem; text-wrap: pretty; }
+
+@media (max-width: 1040px) {
+  .m-footer p { flex-basis: 100%; }
+}
 
 .m-not-found { display: grid; align-items: center; min-height: 100svh; padding-block: 48px; }
 .m-not-found .m-button { margin-top: 20px; }

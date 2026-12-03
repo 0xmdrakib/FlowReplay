@@ -612,43 +612,6 @@ html[data-theme="dark"] .theme-icon-to-light {
   color: #dce5e9;
 }
 
-.portal-brand {
-  min-height: 45px;
-  padding: 0 8px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.portal-logo {
-  width: 36px;
-  height: 36px;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  border-radius: 8px;
-  background: #fff;
-}
-
-.portal-logo img {
-  object-fit: contain;
-}
-
-.portal-brand > span:last-child {
-  display: flex;
-  flex-direction: column;
-}
-
-.portal-brand strong {
-  font-size: 0.83rem;
-}
-
-.portal-brand small {
-  margin-top: 2px;
-  color: #82939f;
-  font-size: 0.64rem;
-}
-
 .portal-nav {
   margin-top: 36px;
   display: flex;
@@ -1780,12 +1743,6 @@ button.table-row:hover,
     border-bottom: 1px solid #26323a;
   }
 
-  .portal-brand {
-    min-width: 42px;
-    padding: 0;
-  }
-
-  .portal-brand > span:last-child,
   .portal-sidebar-foot {
     display: none;
   }

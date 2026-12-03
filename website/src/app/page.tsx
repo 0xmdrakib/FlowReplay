@@ -85,7 +85,7 @@ export default function Home() {
             <a href="#workflow">Workflow</a><Link href="/privacy">Privacy policy</Link><a href="/dashboard">Account</a>
             <a href={repository}>Source</a><a href="/LICENSE.txt">MIT License</a>
           </nav>
-          <p>© 2026 Md. Rakib</p>
+          <p>© 2026 Md. Rakib • made with love and passion.</p>
         </div>
       </footer>
     </div>

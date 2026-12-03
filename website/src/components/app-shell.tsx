@@ -42,13 +42,8 @@ export function AppShell({ user, isAdmin, children }: Props) {
     <div className="portal-shell">
       <aside className="portal-sidebar">
         <Link className="portal-brand" href="/dashboard" aria-label="FlowReplay dashboard">
-          <span className="portal-logo">
-            <Image src="/brand-icon.png" alt="FlowReplay" width={34} height={34} priority />
-          </span>
-          <span>
-            <strong>FlowReplay</strong>
-            <small>Access console</small>
-          </span>
+          <Image className="portal-logo" src="/brand-icon.png" alt="" width={36} height={36} priority />
+          <strong>FlowReplay</strong>
         </Link>
 
         <nav className="portal-nav" aria-label="Primary navigation">
