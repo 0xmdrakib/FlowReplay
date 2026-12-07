@@ -5,7 +5,7 @@ import "./design-system.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://flowreplay.rakibhq.xyz"),
-  title: { default: "FlowReplay — Record once. Replay precisely.", template: "%s | FlowReplay" },
+  title: { default: "FlowReplay | Record once. Replay precisely.", template: "%s | FlowReplay" },
   description: "Record a browser workflow in one Chrome profile and replay it in another, with each action verified.",
   icons: { icon: "/brand-icon.png", apple: "/web/assets/apple-touch-icon.png" },
   manifest: "/site.webmanifest",
@@ -13,7 +13,7 @@ export const metadata: Metadata = {
     type: "website",
     url: "/",
     siteName: "FlowReplay",
-    images: [{ url: "/web/assets/flowreplay-social.png", width: 1200, height: 630, alt: "FlowReplay — Record once. Replay precisely." }],
+    images: [{ url: "/web/assets/flowreplay-social.png", width: 1200, height: 630, alt: "FlowReplay | Record once. Replay precisely." }],
   },
   twitter: { card: "summary_large_image", images: ["/web/assets/flowreplay-social.png"] },
 };
